@@ -572,8 +572,11 @@ File advice validates descriptors, FIFO errors, signed lengths and the six Linux
 advice values. Accepted hints leave file bytes, position and flags unchanged;
 the serialized guest I/O profile has no page-cache policy. Selected `prctl`
 queries expose an empty guest capability bounding set through capability 40
-and zero securebits. Bounding-set drops and securebit changes return EPERM;
-other `prctl` options return EINVAL. Host credentials and capabilities are not used.
+and zero securebits. Bounding-set drops and securebit changes return EPERM.
+The no-new-privileges flag can be set and read, cannot be cleared, and is
+inherited by threads, children and new programs. The parent death signal reads
+as zero; setting one is unsupported. Other `prctl` options return EINVAL. Host
+credentials and capabilities are not used.
 Filesystem statistics use the 120-byte LP64 Linux layout with native 64-bit
 volume counts, identity, block/name sizes and translated mount flags. macOS
 backing volumes have filesystem type zero (unknown); virtual null/zero devices
