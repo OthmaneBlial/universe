@@ -15,6 +15,7 @@
 <p align="center">
   <img src="docs/assets/images.svg" width="760" alt="Recorded terminal on an ARM64 Mac: universe run starts Alpine for x86-64 and RISC-V, then Python, Node.js and Debian images, and each prints its output">
   <br><sub>A real session on an Apple M2 (<a href="scripts/demo.py">recorded with this script</a>, waits shortened).</sub>
+  <br><a href="https://othmaneblial.github.io/universe/#film"><b>Watch the 74-second film</b></a>, with sound.
 </p>
 
 ```sh

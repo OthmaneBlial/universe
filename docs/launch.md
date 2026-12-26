@@ -91,7 +91,7 @@ flags, the software TLB and block chaining. It is not a sandbox and has no netwo
 ## X or Bluesky
 
 1. Run an x86-64 or RISC-V Linux container on an ARM Mac. No VM, no Docker, no QEMU.
-   *[attach docs/assets/images.mp4]*
+   *[attach site/assets/film.mp4, 74 seconds, with sound]*
 2. It is one 2 MB program in Zig with its own loaders, CPU engine, JIT and OS layer.
 3. It also runs in a web page. This one executes Linux, Windows and macOS binaries in your
    browser: https://othmaneblial.github.io/universe/#playground

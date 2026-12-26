@@ -1,0 +1,103 @@
+WEBVTT
+
+00:00:00.600 --> 00:00:02.350
+This is a Mac.
+
+00:00:02.450 --> 00:00:05.150
+And this program was built for another processor,
+
+00:00:05.150 --> 00:00:07.200
+and another operating system.
+
+00:00:07.230 --> 00:00:08.780
+It should not run here.
+
+00:00:09.570 --> 00:00:10.840
+It runs.
+
+00:00:11.750 --> 00:00:13.250
+UNIVERSE loads Linux,
+
+00:00:13.250 --> 00:00:15.770
+Windows and macOS programs.
+
+00:00:15.860 --> 00:00:17.790
+It reads their machine code,
+
+00:00:17.790 --> 00:00:19.580
+one instruction at a time,
+
+00:00:19.580 --> 00:00:22.290
+and answers every system call itself.
+
+00:00:22.510 --> 00:00:23.900
+No virtual machine.
+
+00:00:23.900 --> 00:00:24.920
+No Docker.
+
+00:00:24.920 --> 00:00:26.320
+No QEMU.
+
+00:00:26.320 --> 00:00:28.060
+One 2 MB program,
+
+00:00:28.060 --> 00:00:29.460
+written in Zig.
+
+00:00:29.460 --> 00:00:30.580
+Ask for Alpine,
+
+00:00:30.580 --> 00:00:32.170
+and it pulls the image.
+
+00:00:32.170 --> 00:00:33.880
+Ask for RISC-V,
+
+00:00:33.880 --> 00:00:36.610
+and you are on RISC-V.
+
+00:00:36.790 --> 00:00:40.010
+Python, Node and Debian start the same way.
+
+00:00:40.140 --> 00:00:42.810
+Code that runs often is translated to native
+
+00:00:42.810 --> 00:00:44.190
+ARM instructions.
+
+00:00:44.280 --> 00:00:46.990
+A Python job that took 36 seconds now
+
+00:00:46.990 --> 00:00:48.200
+takes about three.
+
+00:00:48.200 --> 00:00:51.240
+And the same engine runs in a web page.
+
+00:00:51.280 --> 00:00:54.770
+Linux, Windows and macOS programs,
+
+00:00:54.770 --> 00:00:57.120
+executing live, in your browser.
+
+00:00:57.580 --> 00:00:58.910
+Drop in your own.
+
+00:00:58.910 --> 00:01:00.090
+It is young.
+
+00:01:00.090 --> 00:01:01.500
+It is not a sandbox,
+
+00:01:01.500 --> 00:01:03.390
+and it has no network yet.
+
+00:01:03.640 --> 00:01:05.940
+But every line of it is open.
+
+00:01:06.490 --> 00:01:07.550
+UNIVERSE.
+
+00:01:08.010 --> 00:01:09.970
+Go run something that shouldn't.
