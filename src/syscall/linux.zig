@@ -1,4 +1,5 @@
 const std = @import("std");
+const process = @import("../process.zig");
 const host = @import("../host.zig");
 const c = host.c;
 const Memory = @import("../memory.zig").Memory;
@@ -7,7 +8,7 @@ const Threads = @import("../linux_threads.zig").Threads;
 const Pipe = @import("../linux_pipe.zig").Pipe;
 const Device = @import("../linux_device.zig").Device;
 const Signals = @import("../linux_signals.zig");
-pub const Operation = enum { waitid, pidfd, flock, io_uring, clock_getres, socket_query, faccessat2, epoll_ctl, epoll_wait, tkill, tgkill, eventfd, getpgrp, getpgid, getsid, setpgid, getrusage, capget, capset, timer_create, setfsid, getrlimit, setsid, chdir, fchdir, symlink, symlinkat, link, linkat, chmod, fchmod, fchmodat, select, pselect6, ppoll, epoll_create, mremap, membarrier, kill, rt_sigpending, rt_sigsuspend, rt_sigreturn, execve, fork, wait4, time, sysinfo, gettimeofday, umask, socket, prctl, sigaltstack, futex, nanosleep, clock_nanosleep, poll, prlimit64, madvise, fadvise64, rseq, set_robust_list, readv, getcwd, fsync, fdatasync, ftruncate, pread64, pwrite64, readlink, readlinkat, rt_sigaction, rt_sigprocmask, fcntl, dup, dup2, dup3, pipe, pipe2, sendfile, getdents64, stat, lstat, sched_getaffinity, getuid, getgroups, setuid, setgid, arch_prctl, set_tid_address, writev, ioctl, read, write, open, openat, access, faccessat, mkdir, mkdirat, unlink, unlinkat, rmdir, rename, renameat, utimensat, close, lseek, fstatfs, statfs, statx, fstat, newfstatat, llistxattr, exit, brk, mmap, munmap, mprotect, clock_gettime, getrandom, uname, getpid, getppid, gettid, clone, clone3, sched_yield, exit_group };
+pub const Operation = enum { missing, getresuid, chown, lchown, fchown, fchownat, waitid, pidfd, flock, io_uring, clock_getres, socket_query, faccessat2, epoll_ctl, epoll_wait, tkill, tgkill, eventfd, getpgrp, getpgid, getsid, setpgid, getrusage, capget, capset, timer_create, setfsid, getrlimit, setsid, chdir, fchdir, symlink, symlinkat, link, linkat, chmod, fchmod, fchmodat, select, pselect6, ppoll, epoll_create, mremap, membarrier, kill, rt_sigpending, rt_sigsuspend, rt_sigreturn, execve, fork, wait4, time, sysinfo, gettimeofday, umask, socket, prctl, sigaltstack, futex, nanosleep, clock_nanosleep, poll, prlimit64, madvise, fadvise64, rseq, set_robust_list, readv, getcwd, fsync, fdatasync, ftruncate, pread64, pwrite64, readlink, readlinkat, rt_sigaction, rt_sigprocmask, fcntl, dup, dup2, dup3, pipe, pipe2, sendfile, getdents64, stat, lstat, sched_getaffinity, getuid, getgroups, setuid, setgid, arch_prctl, set_tid_address, writev, ioctl, read, write, open, openat, access, faccessat, mkdir, mkdirat, unlink, unlinkat, rmdir, rename, renameat, utimensat, close, lseek, fstatfs, statfs, statx, fstat, newfstatat, llistxattr, exit, brk, mmap, munmap, mprotect, clock_gettime, getrandom, uname, getpid, getppid, gettid, clone, clone3, sched_yield, exit_group };
 pub fn operation(s: State, n: u64) !Operation {
     if (s.architecture == .x86_64) return switch (n) {
         201 => .time,
@@ -44,6 +45,7 @@ pub fn operation(s: State, n: u64) !Operation {
         6 => .lstat,
         204 => .sched_getaffinity,
         102, 104, 107, 108 => .getuid,
+        118, 120 => .getresuid,
         115 => .getgroups,
         105 => .setuid,
         106 => .setgid,
@@ -75,6 +77,10 @@ pub fn operation(s: State, n: u64) !Operation {
         8 => .lseek,
         7 => .poll,
         90 => .chmod,
+        92 => .chown,
+        93 => .fchown,
+        94 => .lchown,
+        260 => .fchownat,
         80 => .chdir,
         112 => .setsid,
         97 => .getrlimit,
@@ -171,6 +177,7 @@ pub fn operation(s: State, n: u64) !Operation {
         61 => .getdents64,
         123 => .sched_getaffinity,
         174, 175, 176, 177 => .getuid,
+        148, 150 => .getresuid,
         158 => .getgroups,
         146 => .setuid,
         144 => .setgid,
@@ -185,6 +192,8 @@ pub fn operation(s: State, n: u64) !Operation {
         22, 441 => .epoll_wait,
         72 => .pselect6,
         52 => .fchmod,
+        54 => .fchownat,
+        55 => .fchown,
         49 => .chdir,
         157 => .setsid,
         163 => .getrlimit,
@@ -299,6 +308,8 @@ pub const Linux = struct {
     heap_end: u64 = 0,
     heap_limit: u64 = 0,
     next_map: u64 = 0x100000000,
+    // Inside an image an unknown syscall fails as on an older kernel, so programs use their fallback; a plain binary stops with a report.
+    enosys: bool = false,
     page_size: u32 = 4096,
     calls: u64 = 0,
     pid: u32 = 1,
@@ -498,8 +509,8 @@ pub const Linux = struct {
         const fd = l.descriptor(number) orelse return null;
         var stat = if (l.devices[number]) |device| Device.statPath(.{ .kind = device.kind, .pid = device.pid }) else try host.statFd(fd);
         if (l.pipes[number] != null) {
-            stat.uid = 1000;
-            stat.gid = 1000;
+            stat.uid = process.identity;
+            stat.gid = process.identity;
             stat.size = 0;
             stat.blksize = Pipe.capacity;
             stat.blocks = 0;
@@ -772,7 +783,7 @@ pub const Linux = struct {
         const nr = if (s.architecture == .x86_64) s.get(0) else if (s.architecture == .riscv64) s.get(17) else s.get(8);
         l.last_number = nr;
         const args = arguments(s.*);
-        const op = try operation(s.*, nr);
+        const op = operation(s.*, nr) catch |err| if (l.enosys) .missing else return err;
         const result = l.invoke(s, m, op, args) catch |err| {
             if (err != error.SyscallPending) return err;
             try l.pending(s, op);
@@ -885,7 +896,7 @@ pub const Linux = struct {
             // shortcut: sessions and process groups are not modelled; the caller simply leads a new session.
             .setsid => return l.pid,
             // setfsuid/setfsgid report the previous ID; the fixed guest identity 1000 never changes.
-            .setfsid => return 1000,
+            .setfsid => return process.identity,
             // The guest user 1000 holds no Linux capabilities, so every set reads as empty and nothing can be raised.
             .capget => {
                 const version: u32 = @truncate(try m.readInt(a[0], 32, .read));
@@ -1430,7 +1441,14 @@ pub const Linux = struct {
                 }
                 return done;
             },
-            .getuid => return 1000,
+            .getuid => return process.identity,
+            .missing => return negative(38),
+            .getresuid => {
+                try m.check(a[0], 4, .write);
+                try m.check(a[1], 4, .write);
+                for (a[0..3]) |pointer| try m.writeInt(pointer, 32, process.identity);
+                return 0;
+            },
             .getgroups => {
                 // ponytail: no supplementary groups in the fixed identity model; track groups with mutable credentials.
                 const size: i32 = @bitCast(@as(u32, @truncate(a[0])));
@@ -1439,7 +1457,7 @@ pub const Linux = struct {
             .setuid, .setgid => {
                 // ponytail: fixed unprivileged IDs; track credentials when guest identity changes are supported.
                 const id: u32 = @truncate(a[0]);
-                return if (id == 0xffffffff) negative(22) else if (id == 1000) 0 else negative(1);
+                return if (id == 0xffffffff) negative(22) else if (id == process.identity) 0 else negative(1);
             },
             .sched_getaffinity => {
                 if (!l.threads.contains(a[0])) return negative(3);
@@ -1835,6 +1853,24 @@ pub const Linux = struct {
                 if (fd == Device.fd or l.pipes[@intCast(a[0])] != null) return negative(1);
                 if (!l.allow_files) return negative(13);
                 return if (c.fchmod(fd, @intCast(a[1])) < 0) hostError() else 0;
+            },
+            // Ownership is not recorded: a container's root may set any owner on files that exist, a plain
+            // guest only its own. Every file keeps reading back as the guest's.
+            .chown, .lchown, .fchown, .fchownat => {
+                const at = op == .fchownat;
+                const first: usize = if (at) 2 else 1;
+                for (a[first..][0..2]) |id| if (process.identity != 0 and @as(u32, @truncate(id)) != 0xffffffff and @as(u32, @truncate(id)) != process.identity) return negative(1);
+                if (op == .fchown or at and a[4] & 0x1000 != 0) return if (l.descriptor(a[0]) == null and @as(i32, @bitCast(@as(u32, @truncate(a[0])))) != -100) negative(9) else 0;
+                const path = try m.cstring(l.allocator, a[if (at) 1 else 0], 4096);
+                defer l.allocator.free(path);
+                if (try l.virtualPathAt(path, if (at) a[0] else null, true)) |entry| return if (entry.kind == .missing) negative(2) else negative(1);
+                if (!l.allow_files) return negative(13);
+                const follow = op == .chown or at and a[4] & 0x100 == 0;
+                const host_path = try @import("../filesystem.zig").chroot(l.allocator, l.sysroot, path, follow);
+                defer l.allocator.free(host_path);
+                const dir = if (!at or std.fs.path.isAbsolutePosix(path)) c.AT_FDCWD else (try l.atDescriptor(a[0])) orelse return negative(9);
+                _ = host.statAt(dir, host_path, !follow) catch return hostError();
+                return 0;
             },
             .access, .faccessat, .faccessat2 => {
                 const path_index: usize = if (op == .access) 0 else 1;
@@ -2414,8 +2450,8 @@ test "fork inherits descriptor offsets, shared pipe ends, independent masks and 
     try std.testing.expectEqual(@as(u32, 1), child.fd_flags[3]);
     try std.testing.expectEqual(@as(usize, 2), child.pipes[3].?.readers);
     try std.testing.expectEqual(@as(usize, 2), child.pipes[3].?.writers);
-    for ([_]*Linux{ &child, &parent, &parent }, 0..) |process, index| {
-        try std.testing.expectEqual(@as(u64, 1), try process.invoke(&s, &m, .read, .{ 5, 0x1100, 1, 0, 0, 0 }));
+    for ([_]*Linux{ &child, &parent, &parent }, 0..) |owner, index| {
+        try std.testing.expectEqual(@as(u64, 1), try owner.invoke(&s, &m, .read, .{ 5, 0x1100, 1, 0, 0, 0 }));
         try std.testing.expectEqual(@as(u64, "abc"[index]), try m.readInt(0x1100, 8, .read));
     }
     try std.testing.expectEqual(@as(u64, 0), try child.invoke(&s, &m, .close, .{ 4, 0, 0, 0, 0, 0 }));
@@ -2741,7 +2777,7 @@ test "wall clocks handle optional buffers and validate outputs before writing" {
 }
 // The guest's virtual user/group 1000 stands for the host user that runs UNIVERSE; other owners pass through.
 fn guestOwner(s: host.FileStat) [2]u32 {
-    return .{ if (s.uid == c.geteuid()) 1000 else s.uid, if (s.gid == c.getegid()) 1000 else s.gid };
+    return .{ if (process.identity == 0 or s.uid == c.geteuid()) process.identity else s.uid, if (process.identity == 0 or s.gid == c.getegid()) process.identity else s.gid };
 }
 fn packStat(m: *Memory, address: u64, s: host.FileStat, x86: bool) !void {
     const owner = guestOwner(s);

@@ -665,6 +665,27 @@ pub fn execute(s: *State, m: *Memory, i: ir.Instruction) !void {
             }
             s.setVector(i.dst.vector, value);
         },
+        .vector_permute => {
+            const first = s.getVector(i.lhs.?.vector);
+            const second = s.getVector(i.src.vector);
+            var both: [32]u8 = undefined;
+            const element: usize = i.vector_element;
+            const bytes: usize = i.vector_bytes;
+            @memcpy(both[0..bytes], first[0..bytes]);
+            @memcpy(both[bytes .. bytes * 2], second[0..bytes]);
+            const lanes = bytes / element;
+            const upper: usize = i.shuffle >> 2;
+            var value: [16]u8 = @splat(0);
+            for (0..lanes) |n| {
+                const lane = switch (i.shuffle & 3) {
+                    1 => n * 2 + upper, // UZP: every other lane of both sources.
+                    2 => (n & ~@as(usize, 1)) + upper + (n & 1) * lanes, // TRN: pairs of matching lanes.
+                    else => n / 2 + upper * lanes / 2 + (n & 1) * lanes, // ZIP: interleaves one half.
+                };
+                @memcpy(value[n * element ..][0..element], both[lane * element ..][0..element]);
+            }
+            s.setVector(i.dst.vector, value);
+        },
         .vector_shuffle_bytes => {
             const control = try readVector(s, m, i.src, i);
             const data = s.getVector(i.dst.vector);

@@ -60,7 +60,8 @@ pub fn decode(m: *Memory, pc: u64) !ir.Instruction {
     const rn = (b >> 5) & 31;
     const rm = (b >> 16) & 31;
     var i = ir.Instruction{ .op = .nop, .pc = pc, .next = pc +% 4, .width = w, .set_flags = false, .dst = ir.reg(register(rd, false)), .lhs = ir.reg(register(rn, false)), .src = ir.reg(register(rm, false)) };
-    if (b == 0xd503201f or b & 0xfffff0ff == 0xd50330bf or b & 0xfffff0ff == 0xd503309f or b & 0xfffff0ff == 0xd50330df) return i;
+    // The whole HINT space (NOP, YIELD, BTI, PACIASP...) does nothing on a core without the optional feature.
+    if (b & 0xfffff01f == 0xd503201f or b & 0xfffff0ff == 0xd50330bf or b & 0xfffff0ff == 0xd503309f or b & 0xfffff0ff == 0xd50330df) return i;
     if (b & 0xfffff0ff == 0xd503305f) {
         i.op = .clear_exclusive;
         return i;
@@ -101,6 +102,17 @@ pub fn decode(m: *Memory, pc: u64) !ir.Instruction {
         i.vector_index = @intCast((b >> 13) & 3); // One to four consecutive full vector registers.
         i.vector_high = b & 0x1000 != 0; // TBX retains destination bytes for out-of-range indices.
         i.vector_bytes = if (b & 0x40000000 != 0) 16 else 8;
+    } else if (b & 0xbf208c00 == 0x0e000800 and (b >> 12) & 3 != 0) {
+        i.op = .vector_permute; // UZP1, TRN1, ZIP1, UZP2, TRN2 and ZIP2.
+        const size = (b >> 22) & 3;
+        if (size == 3 and b & 0x40000000 == 0) return error.InvalidInstruction;
+        i.dst = .{ .vector = @intCast(rd) };
+        i.lhs = .{ .vector = @intCast(rn) };
+        i.src = .{ .vector = @intCast(rm) };
+        i.shuffle = @intCast((b >> 12) & 7);
+        i.vector_element = @as(u4, 1) << @as(u2, @intCast(size));
+        i.vector_bytes = if (b & 0x40000000 != 0) 16 else 8;
+        i.set_flags = false;
     } else if (b & 0x9f20fc00 == 0x0e209400 or b & 0xbf20fc00 == 0x0e209c00) {
         const size = (b >> 22) & 3;
         if (size == 3) return error.InvalidInstruction;
@@ -924,5 +936,40 @@ test "NEON integer MLA and MLS wrap B H S lanes and retain original aliased accu
     for ([_]u32{ 0x0ee09400, 0x4ee09400, 0x2ee09400, 0x6ee09400 }) |reserved| {
         try m.writeInt(0x1000, 32, reserved);
         try std.testing.expectError(error.InvalidInstruction, decode(&m, 0x1000));
+    }
+}
+
+test "ZIP, UZP, TRN and the hint space" {
+    const execute = @import("../interpreter.zig").execute;
+    var m = Memory.init(std.testing.allocator);
+    defer m.deinit();
+    try m.map(0x1000, 4096, .{ .read = true, .execute = true });
+    var s = @import("state.zig").State{ .architecture = .arm64, .pc = 0x1000 };
+    for (&s.vectors[1], &s.vectors[2], 0..) |*a, *b, n| {
+        a.* = @intCast(n);
+        b.* = @intCast(n + 16);
+    }
+    const Case = struct { word: u32, expected: [8]u16 };
+    // {uzp1,trn1,zip1,uzp2,trn2,zip2} v0.8h, v1.8h, v2.8h
+    for ([_]Case{
+        .{ .word = 0x4e421820, .expected = .{ 0, 2, 4, 6, 8, 10, 12, 14 } },
+        .{ .word = 0x4e422820, .expected = .{ 0, 8, 2, 10, 4, 12, 6, 14 } },
+        .{ .word = 0x4e423820, .expected = .{ 0, 8, 1, 9, 2, 10, 3, 11 } },
+        .{ .word = 0x4e425820, .expected = .{ 1, 3, 5, 7, 9, 11, 13, 15 } },
+        .{ .word = 0x4e426820, .expected = .{ 1, 9, 3, 11, 5, 13, 7, 15 } },
+        .{ .word = 0x4e427820, .expected = .{ 4, 12, 5, 13, 6, 14, 7, 15 } },
+    }) |case| {
+        var bytes: [4]u8 = undefined;
+        std.mem.writeInt(u32, &bytes, case.word, .little);
+        try m.initialize(0x1000, &bytes);
+        _ = try execute(&s, &m, try decode(&m, 0x1000));
+        for (case.expected, 0..) |lane, n| try std.testing.expectEqual(@as(u16, lane * 2) | (lane * 2 + 1) << 8, std.mem.readInt(u16, s.vectors[0][n * 2 ..][0..2], .little));
+        s.pc = 0x1000;
+    }
+    for ([_]u32{ 0xd503201f, 0xd503245f, 0xd503233f, 0xd50323bf }) |word| { // NOP, BTI c, PACIASP, AUTIASP
+        var bytes: [4]u8 = undefined;
+        std.mem.writeInt(u32, &bytes, word, .little);
+        try m.initialize(0x1000, &bytes);
+        try std.testing.expectEqual(ir.Op.nop, (try decode(&m, 0x1000)).op);
     }
 }

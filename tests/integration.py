@@ -39,26 +39,26 @@ for arch in ['x86_64','riscv64','aarch64','riscv64/compressed']:
                     b'signals: interrupted wait, child notification and exit status ok\n')
             run([*engine,guests/'signals',scenario],stdout=output)
         before=time.monotonic()
-        blocked=run([*engine,'--stats','--timeout-ms','30',guests/'signals','b'],code=125,stdout=b'',stderr=b'ExecutionTimeout')
+        blocked=run([*engine,'--stats','--timeout-ms','30','--max-instructions','1000000000000',guests/'signals','b'],code=125,stdout=b'',stderr=b'ExecutionTimeout')
         assert b'\ninstructions=' in blocked.stderr and time.monotonic()-before<1,'Signal suspension blocked runtime deadline checks'
     if arch!='riscv64/compressed':
         pthread_output=b'pthread: TLS, mutex, condition wait, joins and shared total=12000 ok\npthread: CPU preemption, reused slots, TLS and timed condition wait ok\npthread: scheduler sleeps and timed wakeups ok\npthread: pipe blocking, backpressure, exact 32769 bytes and EOF ok\n'
         run([guests/'pthread'],stdout=pthread_output)
-        blocked=run(['--stats','--timeout-ms','30',guests/'pthread','blocked'],code=125,stdout=b'',stderr=b'ExecutionTimeout')
+        blocked=run(['--stats','--timeout-ms','30','--max-instructions','1000000000000',guests/'pthread','blocked'],code=125,stdout=b'',stderr=b'ExecutionTimeout')
         assert b'\ninstructions=' in blocked.stderr,blocked.stderr
         limited=run(['--stats','--max-instructions','50000',guests/'pthread'],code=125,stdout=b'',stderr=b'InstructionLimit')
         assert b'\ninstructions=50000 syscalls=' in limited.stderr,limited.stderr
         before=time.monotonic()
-        run(['--timeout-ms','30',guests/'pthread','sleeping'],code=125,stdout=b'',stderr=b'ExecutionTimeout')
+        run(['--timeout-ms','30','--max-instructions','1000000000000',guests/'pthread','sleeping'],code=125,stdout=b'',stderr=b'ExecutionTimeout')
         assert time.monotonic()-before<1,'A sleeping guest blocked runtime deadline checks'
         if platform.machine() in ['arm64','aarch64']:
             run(['--jit',guests/'pthread'],stdout=pthread_output)
-            blocked=run(['--jit','--stats','--timeout-ms','30',guests/'pthread','blocked'],code=125,stdout=b'',stderr=b'ExecutionTimeout')
+            blocked=run(['--jit','--stats','--timeout-ms','30','--max-instructions','1000000000000',guests/'pthread','blocked'],code=125,stdout=b'',stderr=b'ExecutionTimeout')
             assert b'\ninstructions=' in blocked.stderr and b'jit_blocks_compiled=' in blocked.stderr,blocked.stderr
             limited=run(['--jit','--stats','--max-instructions','50000',guests/'pthread'],code=125,stdout=b'',stderr=b'InstructionLimit')
             assert b'\ninstructions=50000 syscalls=' in limited.stderr and b'jit_blocks_compiled=' in limited.stderr,limited.stderr
             before=time.monotonic()
-            run(['--jit','--timeout-ms','30',guests/'pthread','sleeping'],code=125,stdout=b'',stderr=b'ExecutionTimeout')
+            run(['--jit','--timeout-ms','30','--max-instructions','1000000000000',guests/'pthread','sleeping'],code=125,stdout=b'',stderr=b'ExecutionTimeout')
             assert time.monotonic()-before<1,'A sleeping guest blocked JIT deadline checks'
     with tempfile.TemporaryDirectory() as tmp:
         fixture=guests/'filesystem-mutate'
@@ -81,22 +81,22 @@ for arch in ['x86_64','riscv64','aarch64','riscv64/compressed']:
                                      ('/bin/not-executable',13,[]),('/bin/not-elf',8,[]),('/bin/foreign',8,[]),('/bin',13,[])]:
                 run([*mode,'--allow-files','--sysroot',root,guests/'system','exec-error',path,str(error),*extra],stdout=b'exec failure: rollback ok\n')
             before=time.monotonic()
-            run([*mode,'--allow-files','--sysroot',root,'--timeout-ms','30',guests/'system','exec-loop',target],code=125,stdout=b'',stderr=b'ExecutionTimeout')
+            run([*mode,'--allow-files','--sysroot',root,'--timeout-ms','30','--max-instructions','1000000000000',guests/'system','exec-loop',target],code=125,stdout=b'',stderr=b'ExecutionTimeout')
             assert time.monotonic()-before<1,'Repeated image replacement reset or delayed the runtime deadline'
             limited=run([*mode,'--allow-files','--sysroot',root,'--stats','--timeout-ms','5000','--max-instructions','5000',guests/'system','exec-loop',target],code=125,stdout=b'',stderr=b'InstructionLimit')
             assert b'\ninstructions=5000 syscalls=' in limited.stderr,limited.stderr
             run([*mode,guests/'system','fork'],stdout=b'process: private memory, identity, masks, pipe bytes, EOF and wait status ok\n')
             before=time.monotonic()
-            run([*mode,'--timeout-ms','30',guests/'system','fork-blocked'],code=125,stdout=b'',stderr=b'ExecutionTimeout')
+            run([*mode,'--timeout-ms','30','--max-instructions','1000000000000',guests/'system','fork-blocked'],code=125,stdout=b'',stderr=b'ExecutionTimeout')
             assert time.monotonic()-before<1,'A waiting parent or spinning child blocked the shared runtime deadline'
             limited=run([*mode,'--stats','--timeout-ms','1000','--max-instructions','50000',guests/'system','fork-blocked'],code=125,stdout=b'',stderr=b'InstructionLimit')
             assert b'\ninstructions=50000 syscalls=' in limited.stderr,limited.stderr
             before=time.monotonic()
-            run([*mode,'--timeout-ms','30',guests/'system','blocked-pipe'],code=125,stdout=b'',stderr=b'ExecutionTimeout')
+            run([*mode,'--timeout-ms','30','--max-instructions','1000000000000',guests/'system','blocked-pipe'],code=125,stdout=b'',stderr=b'ExecutionTimeout')
             assert time.monotonic()-before<1,'An empty pipe blocked runtime deadline checks'
             if arch=='x86_64':
                 before=time.monotonic()
-                run([*mode,'--timeout-ms','30',guests/'system','polling-pipe'],code=125,stdout=b'',stderr=b'ExecutionTimeout')
+                run([*mode,'--timeout-ms','30','--max-instructions','1000000000000',guests/'system','polling-pipe'],code=125,stdout=b'',stderr=b'ExecutionTimeout')
                 assert time.monotonic()-before<1,'Pipe poll blocked runtime deadline checks'
         for mode in modes:
             run([*mode,'--allow-files',fixture],stdout=b'filesystem mutation: ok\n',cwd=tmp)
@@ -442,7 +442,7 @@ for mode in windows_modes:
     before=time.monotonic(); run([*mode,sync_program,'timed'],stdout=b'')
     assert time.monotonic()-before>=.04,'Finite Win32 wait must honor its real timeout'
     for argument in ['infinite','long-wait']:
-        before=time.monotonic();run([*mode,'--timeout-ms','30',sync_program,argument],code=125,stdout=b'',stderr=b'ExecutionTimeout')
+        before=time.monotonic();run([*mode,'--timeout-ms','30','--max-instructions','1000000000000',sync_program,argument],code=125,stdout=b'',stderr=b'ExecutionTimeout')
         assert time.monotonic()-before<2,'Pending Win32 waits must respect the runtime deadline'
     run([*mode,sync_program,'bad-critical'],code=125,stdout=b'',stderr=b'WindowsCriticalSectionNotInitialized')
 print('Windows synchronization: shared lifetimes, consume rules, recursive ownership and interruptible waits passed')

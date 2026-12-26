@@ -80,7 +80,54 @@ pub const Context = struct {
         return @abs(asFloat(scaled_bits, element)) < 1;
     }
 
+    // Host arithmetic for ordinary numbers under default rounding with every exception masked. Zeros, subnormals,
+    // infinities, NaNs and results near the range limits return null and take the full emulation.
+    fn quick(c: *Context, comptime T: type, op: ir.Op, left: u64, right: u64) ?u64 {
+        if (c.control & 0xffc0 != 0x1f80) return null;
+        const Bits = std.meta.Int(.unsigned, @bitSizeOf(T));
+        const exponent = struct {
+            const bits = std.math.floatExponentBits(T);
+            const limit = (1 << bits) - 1;
+            // The margin keeps the error terms below representable as well.
+            fn ordinary(value: Bits) bool {
+                const e = (value >> std.math.floatMantissaBits(T)) & limit;
+                return e > std.math.floatMantissaBits(T) + 2 and e < limit;
+            }
+        };
+        const a_bits: Bits = @truncate(left);
+        const b_bits: Bits = @truncate(right);
+        if (!exponent.ordinary(a_bits) or !exponent.ordinary(b_bits)) return null;
+        const a: T = @bitCast(a_bits);
+        const b: T = if (op == .vector_float_sub) -@as(T, @bitCast(b_bits)) else @bitCast(b_bits);
+        const result_value: T = switch (op) {
+            .vector_float_add, .vector_float_sub => a + b,
+            .vector_float_mul => a * b,
+            .vector_float_div => a / b,
+            else => return null,
+        };
+        if (!exponent.ordinary(@bitCast(result_value))) return null;
+        const exact = switch (op) {
+            .vector_float_mul => @mulAdd(T, a, b, -result_value) == 0,
+            .vector_float_div => blk: {
+                // The remainder must be representable too, or a tiny one could vanish.
+                if (@abs(a) < std.math.floatMin(T) / std.math.floatEps(T) * 4) return null;
+                break :blk @mulAdd(T, result_value, b, -a) == 0;
+            },
+            else => blk: {
+                const shadow = result_value - a;
+                break :blk (a - (result_value - shadow)) + (b - shadow) == 0;
+            },
+        };
+        if (op == .vector_float_mul and @abs(result_value) < std.math.floatMin(T) / std.math.floatEps(T) * 4) return null;
+        if (!exact) c.post |= 32;
+        return @as(Bits, @bitCast(result_value));
+    }
+
     pub fn arithmetic(c: *Context, op: ir.Op, left: u64, right: u64, element: u4) u64 {
+        if (if (element == 8) c.quick(f64, op, left, right) else c.quick(f32, op, left, right)) |fast| return fast;
+        return c.emulated(op, left, right, element);
+    }
+    fn emulated(c: *Context, op: ir.Op, left: u64, right: u64, element: u4) u64 {
         const unary = op == .vector_float_sqrt;
         const a = c.input(if (unary) right else left, element, false);
         const b = c.input(right, element, false);
@@ -125,6 +172,8 @@ pub const Context = struct {
     }
 
     pub fn intToFloat(c: *Context, integer: i64, element: u4) u64 {
+        if (@abs(integer) <= if (element == 4) @as(u64, 1 << 24) else 1 << 53) // Always exact.
+            return if (element == 4) @as(u32, @bitCast(@as(f32, @floatFromInt(integer)))) else @bitCast(@as(f64, @floatFromInt(integer)));
         return c.rounded(@floatFromInt(integer), element);
     }
 
@@ -405,4 +454,33 @@ test "SSE traps preserve destinations and pre-computation exceptions suppress po
     try memory.writeInt(0x1200, 32, 0xff7f);
     _ = try execute(&state, &memory, try decoder(&memory, 0x1000));
     try std.testing.expectEqual(@as(u32, 0xff7f), state.x86_fp.mxcsr);
+}
+
+test "host arithmetic matches the emulated results and exception flags" {
+    var random = std.Random.DefaultPrng.init(0xf10a7);
+    const r = random.random();
+    var taken: usize = 0;
+    for (0..60000) |n| {
+        const element: u4 = if (n & 1 == 0) 8 else 4;
+        const ops = [_]ir.Op{ .vector_float_add, .vector_float_sub, .vector_float_mul, .vector_float_div };
+        const op = ops[r.uintLessThan(usize, 4)];
+        // Small integers give exact results; random bits reach every exponent.
+        const pick = struct {
+            fn pick(q: std.Random, size: u4) u64 {
+                if (q.boolean()) return if (size == 8) q.int(u64) else q.int(u32);
+                const small: f64 = @floatFromInt(q.intRangeAtMost(i32, -64, 64));
+                return if (size == 8) @bitCast(small) else @as(u32, @bitCast(@as(f32, @floatCast(small))));
+            }
+        }.pick;
+        const a = pick(r, element);
+        const b = pick(r, element);
+        var fast = Context{ .control = 0x1f80 };
+        var full = fast;
+        const value = (if (element == 8) fast.quick(f64, op, a, b) else fast.quick(f32, op, a, b)) orelse continue;
+        taken += 1;
+        errdefer std.debug.print("{s} {x} {x} size {d}\n", .{ @tagName(op), a, b, element });
+        try std.testing.expectEqual(full.emulated(op, a, b, element), value);
+        try std.testing.expectEqual(full, fast);
+    }
+    try std.testing.expect(taken > 10000);
 }

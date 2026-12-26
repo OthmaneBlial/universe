@@ -1,4 +1,6 @@
 const std = @import("std");
+// The fixed guest user and group: 1000 for plain programs, 0 inside a container image, where files are the user's own.
+pub var identity: u32 = 1000;
 const Memory = @import("memory.zig").Memory;
 const Image = @import("loader/elf.zig").Image;
 const State = @import("cpu/state.zig").State;
@@ -42,7 +44,7 @@ pub fn stack(a: std.mem.Allocator, m: *Memory, s: *State, image: Image, args: []
     }
     sp -= 16;
     const random = sp; // Filled by the runtime from the host entropy source.
-    const aux = [_]u64{ 3, try image.phAddress(), 4, 56, 5, image.phnum, 6, 4096, 7, interpreter_base, 9, try image.entryAddress(), 11, 1000, 12, 1000, 13, 1000, 14, 1000, 23, 0, 25, random, 31, execfn, 0, 0 };
+    const aux = [_]u64{ 3, try image.phAddress(), 4, 56, 5, image.phnum, 6, 4096, 7, interpreter_base, 9, try image.entryAddress(), 11, identity, 12, identity, 13, identity, 14, identity, 23, 0, 25, random, 31, execfn, 0, 0 };
     const words = 1 + argv.len + 1 + envp.len + 1 + aux.len;
     sp = (sp - words * 8) & ~@as(u64, 15);
     var cursor = sp;

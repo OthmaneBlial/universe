@@ -36,6 +36,7 @@ pub const c = @cImport({
     if (builtin.os.tag == .macos) {
         @cInclude("sys/attr.h");
         @cInclude("sys/mount.h");
+        @cInclude("sys/clonefile.h");
     } else {
         @cInclude("sys/vfs.h");
     }
@@ -45,6 +46,7 @@ pub const c = @cImport({
     @cInclude("sys/mman.h");
     @cInclude("dirent.h");
     @cInclude("poll.h");
+    @cInclude("signal.h");
 });
 pub fn diskStatFd(fd: c_int) !DiskStat {
     return diskStat(null, fd);
@@ -216,6 +218,9 @@ pub fn setFileTimes(fd: c_int, creation: ?Timestamp, access: ?Timestamp, write: 
     };
 }
 
+pub fn lstat(path: [:0]const u8) !FileStat {
+    return statAt(c.AT_FDCWD, path, true);
+}
 pub fn isRegular(mode: u32) bool {
     return switch (builtin.os.tag) {
         .linux => mode & std.os.linux.S.IFMT == std.os.linux.S.IFREG,

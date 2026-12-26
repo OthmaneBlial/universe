@@ -234,8 +234,8 @@ pub fn decode(m: *Memory, pc: u64) !ir.Instruction {
         0x99 => {
             i.op = .sign_extend;
         },
-        0x9c => {
-            i.op = .push_flags;
+        0x9c, 0x9d => {
+            i.op = if (op == 0x9c) .push_flags else .pop_flags;
             i.width = if (c.word) 16 else 64;
             i.set_flags = false;
         },
@@ -1744,6 +1744,13 @@ test "PUSHFW and PUSHFQ store modeled flags without changes on stack faults" {
                 expected.instructions += 1;
                 try std.testing.expectEqualDeep(expected, s);
                 try std.testing.expectEqual(image, try m.readInt(sp - size, i.width, .read));
+                var restored = s;
+                restored.flags = .{ .carry = !before.flags.carry, .direction = !before.flags.direction };
+                var reversed = i;
+                reversed.op = .pop_flags;
+                _ = try execute(&restored, &m, reversed);
+                try std.testing.expectEqual(before.flags, restored.flags);
+                try std.testing.expectEqual(sp, restored.get(4));
                 var actual: [16]u8 = undefined;
                 try m.read(sp - 16, &actual, .read);
                 try std.testing.expectEqualSlices(u8, fill[0 .. 16 - size], actual[0 .. 16 - size]);

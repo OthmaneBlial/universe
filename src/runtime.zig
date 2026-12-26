@@ -7,7 +7,7 @@ const Linux = @import("syscall/linux.zig").Linux;
 const Device = @import("linux_device.zig").Device;
 const ir = @import("ir.zig");
 const Process = struct { memory: Memory, state: State, linux: Linux };
-pub const Options = struct { jit: bool = false, allow_files: bool = false, sysroot: ?[:0]const u8 = null, syscalls: bool = false, trace_instructions: bool = false, max_instructions: u64 = 10_000_000, timeout_ms: u64 = 10000 };
+pub const Options = struct { jit: bool = false, allow_files: bool = false, sysroot: ?[:0]const u8 = null, syscalls: bool = false, trace_instructions: bool = false, max_instructions: u64 = 10_000_000, timeout_ms: u64 = 10000, memory_limit: usize = 256 * 1024 * 1024, enosys: bool = false };
 fn loadLinux(a: std.mem.Allocator, input: elf.Image, args: []const [:0]const u8, env: []const []const u8, options: Options, limit: usize, executable: ?[]const u8) !Process {
     var m = Memory.init(a);
     errdefer m.deinit();
@@ -35,7 +35,7 @@ fn loadLinux(a: std.mem.Allocator, input: elf.Image, args: []const [:0]const u8,
         state.pc = try interpreter.entryAddress();
     }
     try @import("process.zig").stack(a, &m, &state, image, args, env, interpreter_base, executable orelse if (args.len != 0) args[0] else "");
-    var linux = Linux{ .allocator = a, .allow_files = options.allow_files, .sysroot = options.sysroot, .trace = options.syscalls, .heap_base = heap, .heap_end = heap, .heap_limit = heap + 16 * 1024 * 1024 };
+    var linux = Linux{ .allocator = a, .enosys = options.enosys, .allow_files = options.allow_files, .sysroot = options.sysroot, .trace = options.syscalls, .heap_base = heap, .heap_end = heap, .heap_limit = heap + 16 * 1024 * 1024 };
     errdefer linux.deinit();
     try linux.setProcessArgs(args, executable orelse if (args.len != 0) args[0] else "");
     return .{ .memory = m, .state = state, .linux = linux };
@@ -66,9 +66,9 @@ pub const Runtime = struct {
     proc_table: ?*Device.ProcessTable = null,
     syscalls: u64 = 0,
     pub fn init(a: std.mem.Allocator, input: elf.Image, args: []const [:0]const u8, env: []const []const u8, options: Options) !Runtime {
-        var jit = if (options.jit) try @import("jit.zig").Jit.init(a) else null;
+        var jit = if (options.jit) try @import("jit.zig").Jit.initHot(a) else null;
         errdefer if (jit) |*j| j.deinit();
-        var process = try loadLinux(a, input, args, env, options, 256 * 1024 * 1024, null);
+        var process = try loadLinux(a, input, args, env, options, options.memory_limit, null);
         errdefer process.memory.deinit();
         errdefer process.linux.deinit();
         const proc_table = try a.create(Device.ProcessTable);
@@ -82,7 +82,7 @@ pub const Runtime = struct {
     }
     pub fn initPE(a: std.mem.Allocator, image: @import("loader/pe.zig").Image, args: []const [:0]const u8, env: []const []const u8, options: Options) !Runtime {
         if (image.is_dll) return error.WindowsDLLExecutionUnsupported;
-        var jit = if (options.jit) try @import("jit.zig").Jit.init(a) else null;
+        var jit = if (options.jit) try @import("jit.zig").Jit.initHot(a) else null;
         errdefer if (jit) |*j| j.deinit();
         var m = Memory.init(a);
         errdefer m.deinit();
@@ -102,7 +102,7 @@ pub const Runtime = struct {
         return .{ .memory = m, .state = state, .linux = .{ .allocator = a }, .windows = windows, .jit = jit, .options = options, .started = try host.nowNs() };
     }
     pub fn initMachO(a: std.mem.Allocator, image: @import("loader/macho.zig").Image, args: []const [:0]const u8, env: []const []const u8, options: Options) !Runtime {
-        var jit = if (options.jit) try @import("jit.zig").Jit.init(a) else null;
+        var jit = if (options.jit) try @import("jit.zig").Jit.initHot(a) else null;
         errdefer if (jit) |*j| j.deinit();
         var memory = Memory.init(a);
         errdefer memory.deinit();
@@ -248,16 +248,47 @@ pub const Runtime = struct {
         try r.linux.threads.retryAfter(r.linux.allocator, r.state, (try host.nowNs()) +| 1_000_000, true);
         return error.SyscallPending;
     }
+    /// The interpreter and optional argument of a `#!` line, as Linux splits them.
+    pub fn shebang(bytes: []const u8) ?struct { interpreter: []const u8, argument: ?[]const u8 } {
+        if (!std.mem.startsWith(u8, bytes, "#!")) return null;
+        const line = std.mem.trim(u8, bytes[2 .. std.mem.indexOfScalar(u8, bytes[0..@min(bytes.len, 256)], '\n') orelse return null], " \t\r");
+        const end = std.mem.indexOfAny(u8, line, " \t") orelse line.len;
+        if (end == 0) return null;
+        const argument = std.mem.trim(u8, line[end..], " \t");
+        return .{ .interpreter = line[0..end], .argument = if (argument.len == 0) null else argument };
+    }
     fn execProcess(r: *Runtime, args: [6]u64) !u64 {
+        const a = r.linux.allocator;
+        const path = r.memory.cstring(a, args[0], 4096) catch |err| return if (err == error.StringTooLong) @import("syscall/linux.zig").negative(36) else err;
+        defer a.free(path);
+        return r.execFile(args, path, null, 0);
+    }
+    // `script` holds the arguments that replace argv[0] once a `#!` line has named an interpreter.
+    fn execFile(r: *Runtime, args: [6]u64, path: [:0]const u8, script: ?[]const []const u8, depth: u8) !u64 {
         const negative = @import("syscall/linux.zig").negative;
         if (!r.linux.allow_files) return negative(13);
         const a = r.linux.allocator;
-        const path = r.memory.cstring(a, args[0], 4096) catch |err| return if (err == error.StringTooLong) negative(36) else err;
-        defer a.free(path);
         const host_path = @import("filesystem.zig").chroot(a, r.linux.sysroot, path, true) catch |err| return execLoadError(err);
         defer a.free(host_path);
         const bytes = host.readExecutable(a, host_path) catch |err| return execLoadError(err);
         defer a.free(bytes);
+        if (shebang(bytes)) |line| {
+            if (depth >= 4) return negative(40);
+            const interpreter = try a.dupeZ(u8, line.interpreter);
+            defer a.free(interpreter);
+            var words: [16][]const u8 = undefined;
+            var count: usize = 0;
+            for ([_]?[]const u8{ interpreter, line.argument, path }) |word| if (word) |text| {
+                words[count] = text;
+                count += 1;
+            };
+            // A script interpreted by another script keeps the inner script's own arguments after its path.
+            if (script) |outer| for (outer[1..]) |text| {
+                words[count] = text;
+                count += 1;
+            };
+            return r.execFile(args, interpreter, words[0..count], depth + 1);
+        }
         const image = elf.parse(bytes) catch return negative(8);
         if (image.architecture != r.state.architecture) return negative(8);
         const process = @import("process.zig");
@@ -272,6 +303,18 @@ pub const Runtime = struct {
                 a.free(empty);
                 return err;
             };
+        }
+        if (script) |words| {
+            a.free(argv.orderedRemove(0));
+            for (words, 0..) |text, index| {
+                if (remaining < text.len + 9) return error.ArgumentListTooLong;
+                remaining -= text.len + 9;
+                const copy = try a.dupeZ(u8, text);
+                argv.insert(a, index, copy) catch |err| {
+                    a.free(copy);
+                    return err;
+                };
+            }
         }
         var envp = try process.copyStrings(a, &r.memory, args[2], &remaining);
         defer process.freeStrings(a, &envp);
@@ -437,6 +480,8 @@ pub const Runtime = struct {
     fn procInfo(linux: Linux, memory: Memory) Device.Process {
         return .{
             .pid = linux.pid,
+            .uid = @import("process.zig").identity,
+            .gid = @import("process.zig").identity,
             .parent_pid = linux.parent_pid,
             .state = if (linux.exit_code != null) 'Z' else linux.threads.processState(),
             .comm = linux.comm,
@@ -456,6 +501,7 @@ pub const Runtime = struct {
         const entry = &r.decoded[(pc ^ (pc >> 13)) & (r.decoded.len - 1)];
         if (entry.epoch == r.decode_epoch and entry.pc == pc and entry.generation == r.memory.code_generation) return &entry.instruction;
         const instruction = try r.decode(pc);
+        r.memory.markCode(pc, 16);
         entry.* = .{ .pc = pc, .generation = r.memory.code_generation, .epoch = r.decode_epoch, .instruction = instruction };
         return &entry.instruction;
     }
@@ -472,8 +518,11 @@ pub const Runtime = struct {
         if (r.windows == null and r.macos == null and r.exitCode() == null) {
             const ready = try r.schedule();
             r.fault_pc = r.state.pc;
-            // Preemption and clock checks may run up to 64 instructions late; the instruction limit stays exact.
-            if (ready and r.linux.signal_pending == 0) r.checked_until = @min(r.state.instructions +| 64, r.options.max_instructions);
+            // Preemption and clock checks may run this many instructions late; the instruction limit stays exact.
+            const slice: u64 = if (r.jit != null) 4096 else 64;
+            if (ready and r.linux.signal_pending == 0) r.checked_until = @min(r.state.instructions +| slice, r.options.max_instructions);
+            // Translated stores do not count writes, so a reservation never outlives a scheduling point.
+            if (r.jit != null) r.memory.writes +%= 1;
             return ready;
         }
         return true;
@@ -510,17 +559,24 @@ pub const Runtime = struct {
             if (!try r.limits()) continue;
             if (r.exitCode() != null) break;
             if (!r.options.trace_instructions) {
-                if (r.jit) |*j| if (try j.run(&r.state, &r.memory, r.options.max_instructions - r.state.instructions)) continue;
+                if (r.jit) |*j| {
+                    const linux = r.windows == null and r.macos == null;
+                    const left = (if (linux) @max(r.checked_until, r.state.instructions + 1) else @min(r.options.max_instructions, r.state.instructions +| 4096)) - r.state.instructions;
+                    if (try j.run(&r.state, &r.memory, left)) continue;
+                    r.fault_pc = r.state.pc;
+                }
             }
             try r.execute();
             // Linux fast path: until the next scheduled check, run decoded instructions back to back. A syscall
             // leaves the loop through execute(), which also resets the check point.
-            if (r.jit == null and r.windows == null and r.macos == null and !r.options.trace_instructions) {
+            if (r.windows == null and r.macos == null and !r.options.trace_instructions) {
                 while (r.state.instructions < r.checked_until) {
                     r.fault_pc = r.state.pc;
                     const i = try r.cachedDecode(r.state.pc);
                     if (i.op == .syscall) break;
                     _ = try @import("interpreter.zig").executeRef(&r.state, &r.memory, i);
+                    // The next block may already be translated.
+                    if (r.jit != null and (i.op == .branch or i.op == .call or i.op == .ret)) break;
                 }
             }
         }
@@ -540,7 +596,7 @@ pub const Runtime = struct {
         try host.output(2, "\nUse: universe --trace-instructions --syscalls <binary>\n");
     }
     pub fn stats(r: *Runtime) !void {
-        if (r.jit) |j| try host.print(2, "jit_blocks_compiled={d} jit_cache_hits={d} jit_code_bytes={d} jit_compile_ns={d}\n", .{ j.compiled, j.hits, j.chunks.items.len * 256 * 1024, j.compile_ns });
+        if (r.jit) |j| try host.print(2, "jit_blocks_compiled={d} jit_cache_hits={d} jit_code_bytes={d} jit_compile_ns={d}\n", .{ j.compiled, j.hits, j.used, j.compile_ns });
         const elapsed = (try host.nowNs()) - r.started;
         try host.print(2, "instructions={d} syscalls={d} guest_memory_bytes={d} elapsed_ns={d}\n", .{ r.state.instructions, if (r.windows) |w| w.calls else if (r.macos) |mac| mac.calls else r.syscalls, if (r.memory_budget) |budget| budget.used else r.memory.used, elapsed });
     }
@@ -632,7 +688,7 @@ test "exec stages a complete image and survives each allocation failure without 
         defer a.free(name);
         try std.testing.expectEqualStrings("renamed", name);
         if (r.jit) |*jit| {
-            try std.testing.expectEqual(@as(usize, 0), jit.blocks.items.len);
+            try std.testing.expectEqual(@as(usize, 0), jit.index.count());
             try std.testing.expect(try jit.run(&r.state, &r.memory, 1));
             try std.testing.expectEqual(@as(u64, 2), r.state.get(1));
         }

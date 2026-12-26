@@ -32,7 +32,7 @@ pub const X86Fp = struct {
 };
 pub const State = struct {
     architecture: Architecture,
-    vectors: [32][16]u8 = @splat(@splat(0)),
+    vectors: [32][16]u8 align(16) = @splat(@splat(0)),
     fp_registers: [32]u64 = @splat(0),
     fp_flags: u5 = 0,
     fp_rounding_mode: u3 = 0,

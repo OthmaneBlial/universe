@@ -81,6 +81,12 @@ pub const Memory = struct {
     // so caches stay valid across guest process switches.
     code_generation: u64 = 0,
     writes: u64 = 0,
+    // Changes whenever a guest address may start to mean other host bytes or permissions; unique across guest memories.
+    layout: u64 = 0,
+    // Pages (hashed) with decoded or translated code. Writing executable bytes elsewhere cannot make cached code stale.
+    code_pages: [1024]u64 = @splat(0),
+    // After a fork both memories use one code generation, so either one's cached code may cover a page the other never marked.
+    shares_code: bool = false,
     limit: usize = 256 * 1024 * 1024,
     budget: ?*Budget = null,
     fault: ?Fault = null,
@@ -88,7 +94,38 @@ pub const Memory = struct {
     region_hints: [64]u16 = @splat(0),
     pub const page_size = 4096;
     pub fn init(a: std.mem.Allocator) Memory {
-        return .{ .allocator = a, .code_generation = nextCodeGeneration() };
+        return .{ .allocator = a, .code_generation = nextCodeGeneration(), .layout = nextCodeGeneration() };
+    }
+    fn changed(m: *Memory) void {
+        m.generation +%= 1;
+        m.layout = nextCodeGeneration();
+    }
+    fn newCode(m: *Memory) void {
+        m.code_generation = nextCodeGeneration();
+        m.code_pages = @splat(0);
+        m.shares_code = false;
+    }
+    pub fn markCode(m: *Memory, address: u64, size: u64) void {
+        var page = address / page_size;
+        while (page <= (address + size - 1) / page_size) : (page += 1) m.code_pages[@intCast(page / 64 % 1024)] |= @as(u64, 1) << @as(u6, @truncate(page));
+    }
+    fn holdsCode(m: *const Memory, address: u64, size: usize) bool {
+        if (m.shares_code) return true;
+        var page = address / page_size;
+        while (page <= (address + size - 1) / page_size) : (page += 1) if (m.code_pages[@intCast(page / 64 % 1024)] >> @as(u6, @truncate(page)) & 1 != 0) return true;
+        return false;
+    }
+    /// Host bytes for a plain access: `addend` turns the guest address into a host address, and `page` says whether that
+    /// holds for the whole guest page until `layout` changes. Null sends the access through the checked path.
+    pub fn direct(m: *Memory, address: u64, size: usize, access: Access) ?struct { addend: u64, page: bool } {
+        const r = m.region(address) orelse return null;
+        if (size > r.data.len - @as(usize, @intCast(address - r.address)) or !r.permissions.allows(access)) return null;
+        if (r.file_end) |end| if (address + size > end) return null;
+        if (access == .write) {
+            if (!r.owned or r.copy or r.dirty != null or r.permissions.execute) return null;
+            r.touched = true;
+        }
+        return .{ .addend = @intFromPtr(r.data.ptr) -% r.address, .page = if (r.file_end) |end| (address | (page_size - 1)) < end else true };
     }
     pub fn deinit(m: *Memory) void {
         for (m.regions.items) |r| r.release(m.allocator);
@@ -115,11 +152,12 @@ pub const Memory = struct {
         m.limit = limit;
         m.resizeBudget(0, m.used);
         m.generation = generation +% 1;
-        m.code_generation = nextCodeGeneration();
+        m.layout = nextCodeGeneration();
+        m.newCode();
         m.writes = writes +% 1;
         next.* = Memory.init(next.allocator);
     }
-    pub fn fork(m: *const Memory, a: std.mem.Allocator) !Memory {
+    pub fn fork(m: *Memory, a: std.mem.Allocator) !Memory {
         try m.checkBudget(0, m.used);
         for (m.regions.items) |r| if (!r.owned) return error.SharedMemoryForkUnsupported;
         // ponytail: eager private copies; add refcounted COW only for a measured fork workload.
@@ -129,6 +167,8 @@ pub const Memory = struct {
         child.generation = m.generation;
         child.code_generation = m.code_generation;
         child.writes = m.writes;
+        child.shares_code = true;
+        m.shares_code = true;
         try child.regions.ensureTotalCapacity(a, m.regions.items.len);
         for (m.regions.items) |r| {
             var copy = r;
@@ -159,7 +199,7 @@ pub const Memory = struct {
         try m.regions.append(m.allocator, .{ .address = address, .data = backing.bytes, .permissions = permissions, .maximum = maximum, .backing = backing });
         m.used += charged;
         m.resizeBudget(0, charged);
-        m.generation +%= 1;
+        m.changed();
     }
     // The caller retains backing ownership until this complete view is unmapped.
     pub fn borrow(m: *Memory, address: u64, data: []u8, permissions: Permissions, copy: bool, dirty: ?Dirty) !void {
@@ -171,7 +211,7 @@ pub const Memory = struct {
         try m.regions.append(m.allocator, .{ .address = address, .data = data, .permissions = permissions, .maximum = permissions, .owned = false, .copy = copy, .dirty = dirty, .touched = true });
         m.used += charged;
         m.resizeBudget(0, charged);
-        m.generation +%= 1;
+        m.changed();
     }
     pub fn available(m: *Memory, address: u64, size: usize) bool {
         const end = mappingEnd(address, size) catch return false;
@@ -239,11 +279,12 @@ pub const Memory = struct {
         m.regions = next;
         m.resizeBudget(m.used - used, charged);
         m.used = used + charged;
-        m.generation +%= 1;
-        if (code) m.code_generation = nextCodeGeneration();
+        m.changed();
+        if (code) m.newCode();
     }
     pub fn fileEnd(m: *Memory, address: u64, valid_size: usize) void {
         m.region(address).?.file_end = address + valid_size;
+        m.layout = nextCodeGeneration();
     }
     fn region(m: *Memory, address: u64) ?*Region {
         // shortcut: hinted lookup plus linear search capped at 1024 mappings; use a page table when profiling warrants it.
@@ -319,7 +360,7 @@ pub const Memory = struct {
             const n = @min(data.len - done, r.data.len - off);
             if (r.permissions.execute or !r.owned) { // Shared aliases may contain executable guest code.
                 m.generation +%= 1;
-                m.code_generation = nextCodeGeneration();
+                if (!r.owned or m.holdsCode(address + done, n)) m.newCode();
             }
             m.writes +%= 1;
             r.touched = true;
@@ -349,6 +390,7 @@ pub const Memory = struct {
                 detached.dirty = null;
                 detached.backing = null;
                 detached.touched = true;
+                m.layout = nextCodeGeneration(); // The page now lives in private bytes.
                 continue;
             }
             const off: usize = @intCast(address + prepared - r.address);
@@ -421,8 +463,8 @@ pub const Memory = struct {
         // Committing a reservation (PROT_NONE to accessible) is where the guest memory limit applies.
         if (added > m.limit - (m.used - released)) return error.MemoryLimit;
         try m.checkBudget(released, added);
-        m.generation +%= 1;
-        if (m.touchesCode(address, end)) m.code_generation = nextCodeGeneration();
+        m.changed();
+        if (m.touchesCode(address, end)) m.newCode();
         try m.split(address);
         try m.split(end);
         for (m.regions.items) |*r| if (r.address >= address and r.address < end) {
@@ -440,8 +482,8 @@ pub const Memory = struct {
     }
     pub fn unmap(m: *Memory, address: u64, size: usize) !void {
         const end = try rangeEnd(address, size);
-        m.generation +%= 1;
-        if (m.touchesCode(address, end)) m.code_generation = nextCodeGeneration();
+        m.changed();
+        if (m.touchesCode(address, end)) m.newCode();
         try m.split(address);
         try m.split(end);
         var i: usize = 0;
@@ -477,8 +519,8 @@ pub const Memory = struct {
             const last = @min(end, r.address + r.data.len);
             if (first >= last) continue;
             const bytes = r.data[@intCast(first - r.address)..@intCast(last - r.address)];
-            if (r.permissions.execute or !r.owned) m.code_generation = nextCodeGeneration();
-            m.generation +%= 1;
+            if (r.permissions.execute or !r.owned) m.newCode();
+            m.changed();
             m.writes +%= 1;
             const start = std.mem.alignForward(usize, @intFromPtr(bytes.ptr), host_page);
             const stop = std.mem.alignBackward(usize, @intFromPtr(bytes.ptr) + bytes.len, host_page);
@@ -513,8 +555,8 @@ pub const Memory = struct {
             r.backing = grown;
             m.used += charged;
             m.resizeBudget(0, charged);
-            m.generation +%= 1;
-            if (r.permissions.execute) m.code_generation = nextCodeGeneration();
+            m.changed();
+            if (r.permissions.execute) m.newCode();
             return address;
         }
         const target = destination orelse return error.OutOfMemory;

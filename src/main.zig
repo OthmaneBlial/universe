@@ -2,38 +2,79 @@ const std = @import("std");
 const host = @import("host.zig");
 const elf = @import("loader/elf.zig");
 const Runtime = @import("runtime.zig").Runtime;
+const version = "0.5.0";
 const help =
-    \\UNIVERSE 0.4.0 — Run software that was never built for your computer.
-    \\Usage: universe [run|inspect|disasm|trace|debug] [options] <binary> [guest args...]
-    \\  --help, --version          Show help or version
-    \\  --ir                      Dump decoded UIR (inspect or disasm)
-    \\  --arch NAME               Require x86_64, riscv64 or arm64
-    \\  --syscalls                Trace guest syscalls/APIs to stderr
-    \\  --trace-instructions      Trace decoded instructions to stderr
-    \\  --jit                     ARM64-host native register-block translation
-    \\  --stats                   Report instructions, memory and time, including faults
-    \\  --max-instructions N      Execution limit (default 10000000)
-    \\  --timeout-ms N            Execution time limit (default 10000; 0 disables)
-    \\  --unlimited               Disable both execution limits, for long-running apps
-    \\  --count N                 Disassembly limit (default 64)
-    \\  --env KEY=VALUE           Add an explicit guest environment variable
+    \\UNIVERSE 0.5.0 — run Linux images and foreign binaries. No VM, no Docker, no QEMU.
+    \\
+    \\  universe run alpine                              Open an x86-64 Alpine shell
+    \\  universe run --platform linux/riscv64 alpine     The same, on another CPU
+    \\  universe run node:22-alpine node -e 'console.log(process.arch)'
+    \\  universe ./program.exe [args...]                 Run an ELF, PE or Mach-O file
+    \\
+    \\Usage: universe [run|inspect|disasm|trace|debug] [options] <image|binary> [guest args...]
+    \\Images:
+    \\  --platform linux/ARCH     amd64 (default), arm64 or riscv64
+    \\  --pull                    Fetch the image again, even when it is cached
+    \\  --env KEY=VALUE, -e       Add a guest environment variable
+    \\  --workdir DIR, -w         Start in this guest directory
+    \\  --entrypoint PROGRAM      Replace the image's entrypoint
+    \\  --quiet, -q               Hide pull progress
+    \\Every run gets a private copy of the image, deleted when it exits. Images are cached in ~/.universe
+    \\(or UNIVERSE_HOME). Guests have no network. --rm, -i and -t are accepted and are always on.
+    \\Binaries:
     \\  --allow-files             Allow host file access with host user privileges
     \\  --sysroot DIR             Linux guest root, like chroot / locate DLLs (not a sandbox)
-    \\Guest environment is empty by default. This runtime is not a security sandbox.
+    \\  --unlimited               Disable both execution limits, for long-running apps
+    \\  --max-instructions N      Execution limit (default 10000000; none for images)
+    \\  --timeout-ms N            Execution time limit (default 10000; 0 disables; none for images)
+    \\  --memory-mb N             Guest memory limit (default 256; 2048 for images)
+    \\  --arch NAME               Require x86_64, riscv64 or arm64
+    \\Engine:
+    \\  --jit, --no-jit           ARM64-host native translation (default: on for images)
+    \\  --stats                   Report instructions, memory and time, including faults
+    \\  --syscalls                Trace guest syscalls/APIs to stderr
+    \\  --trace-instructions      Trace decoded instructions to stderr
+    \\  --ir                      Dump decoded UIR (inspect or disasm)
+    \\  --count N                 Disassembly limit (default 64)
+    \\  --help, --version         Show help or version
+    \\UNIVERSE is not a security sandbox: run only programs you trust.
     \\
 ;
+fn explain(err: anyerror) ?[]const u8 {
+    return switch (err) {
+        error.CannotOpenBinary => "no such file. To run an image, use: universe run <image>",
+        error.MissingBinary => "nothing to run. Try: universe run alpine",
+        error.UnknownOption => "unknown option. See: universe --help",
+        error.NotELF => "not an ELF, PE or Mach-O executable",
+        error.ELF32Unsupported => "32-bit programs are not supported",
+        error.BinaryAccessDenied => "permission denied",
+        error.MissingSysroot => "this program needs Linux libraries. Give its root with --sysroot DIR --allow-files, or use: universe run <image>",
+        error.FileAccessDenied => "this program needs files. Add --allow-files (it grants your own file access)",
+        error.ImageNotFound => "no such image, or it is private",
+        error.InvalidImageReference => "not a valid image name",
+        error.PlatformNotAvailable => "the image has no build for this platform",
+        error.UnsupportedPlatform => "supported platforms: linux/amd64, linux/arm64, linux/riscv64",
+        error.RegistryRateLimit => "the registry is rate limiting this address; try again later",
+        error.DigestMismatch => "a download does not match its SHA-256 digest; nothing was installed",
+        error.UnknownHostName, error.NameServerFailure, error.NetworkUnreachable, error.ConnectionRefused, error.TemporaryNameServerFailure => "cannot reach the registry; check your connection",
+        error.CommandNotFound => "command not found in the image",
+        error.MissingCommand => "the image names no command; add one after its name",
+        error.UnsupportedJitHost => "--jit needs an ARM64 host",
+        else => null,
+    };
+}
 pub fn main(init: std.process.Init) void {
     const a = init.arena.allocator();
     const args = init.minimal.args.toSlice(a) catch {
         std.process.exit(125);
     };
-    const code = cli(a, args[1..]) catch |err| {
-        host.print(2, "UNIVERSE: {s}\n", .{@errorName(err)}) catch {};
+    const code = cli(a, init, args[1..]) catch |err| {
+        if (explain(err)) |text| host.print(2, "universe: {s} ({s})\n", .{ text, @errorName(err) }) catch {} else host.print(2, "UNIVERSE: {s}\n", .{@errorName(err)}) catch {};
         std.process.exit(125);
     };
     std.process.exit(code);
 }
-fn cli(a: std.mem.Allocator, args: []const [:0]const u8) !u8 {
+fn cli(a: std.mem.Allocator, init: std.process.Init, args: []const [:0]const u8) !u8 {
     if (args.len == 0) {
         try host.output(1, help);
         return 0;
@@ -51,9 +92,11 @@ fn cli(a: std.mem.Allocator, args: []const [:0]const u8) !u8 {
     var count: u64 = 64;
     var arch: ?[]const u8 = null;
     var env: std.ArrayList([]const u8) = .empty;
+    var image_options = ImageOptions{};
+    var limits = struct { instructions: ?u64 = null, timeout: ?u64 = null, memory: ?u64 = null, jit: ?bool = null }{};
     defer env.deinit(a);
     if (std.mem.eql(u8, command, "trace")) options.syscalls = true;
-    while (i < args.len and std.mem.startsWith(u8, args[i], "--")) : (i += 1) {
+    while (i < args.len and args[i].len > 1 and args[i][0] == '-') : (i += 1) {
         const flag = args[i];
         if (std.mem.eql(u8, flag, "--")) {
             i += 1;
@@ -64,13 +107,18 @@ fn cli(a: std.mem.Allocator, args: []const [:0]const u8) !u8 {
             return 0;
         }
         if (std.mem.eql(u8, flag, "--version")) {
-            try host.output(1, "UNIVERSE 0.4.0\n");
+            try host.output(1, "UNIVERSE " ++ version ++ "\n");
             return 0;
         }
-        if (std.mem.eql(u8, flag, "--jit")) options.jit = true else if (std.mem.eql(u8, flag, "--stats")) stats = true else if (std.mem.eql(u8, flag, "--syscalls")) options.syscalls = true else if (std.mem.eql(u8, flag, "--trace-instructions")) options.trace_instructions = true else if (std.mem.eql(u8, flag, "--allow-files")) options.allow_files = true else if (std.mem.eql(u8, flag, "--ir")) dump = true else if (std.mem.eql(u8, flag, "--unlimited")) {
-            options.max_instructions = std.math.maxInt(u64);
-            options.timeout_ms = 0;
-        } else if (std.mem.eql(u8, flag, "--env")) {
+        if (std.mem.eql(u8, flag, "--rm") or std.mem.eql(u8, flag, "-i") or std.mem.eql(u8, flag, "-t") or std.mem.eql(u8, flag, "-it") or std.mem.eql(u8, flag, "-ti")) continue;
+        if (std.mem.eql(u8, flag, "--pull")) image_options.refresh = true else if (std.mem.eql(u8, flag, "--quiet") or std.mem.eql(u8, flag, "-q")) image_options.quiet = true else if (std.mem.eql(u8, flag, "--no-jit")) limits.jit = false else if (std.mem.eql(u8, flag, "--platform") or std.mem.eql(u8, flag, "--workdir") or std.mem.eql(u8, flag, "-w") or std.mem.eql(u8, flag, "--entrypoint")) {
+            i += 1;
+            if (i >= args.len) return error.MissingOptionValue;
+            if (std.mem.eql(u8, flag, "--platform")) image_options.platform = args[i] else if (std.mem.eql(u8, flag, "--entrypoint")) image_options.entrypoint = args[i] else image_options.directory = args[i];
+        } else if (std.mem.eql(u8, flag, "--jit")) limits.jit = true else if (std.mem.eql(u8, flag, "--stats")) stats = true else if (std.mem.eql(u8, flag, "--syscalls")) options.syscalls = true else if (std.mem.eql(u8, flag, "--trace-instructions")) options.trace_instructions = true else if (std.mem.eql(u8, flag, "--allow-files")) options.allow_files = true else if (std.mem.eql(u8, flag, "--ir")) dump = true else if (std.mem.eql(u8, flag, "--unlimited")) {
+            limits.instructions = std.math.maxInt(u64);
+            limits.timeout = 0;
+        } else if (std.mem.eql(u8, flag, "--env") or std.mem.eql(u8, flag, "-e")) {
             i += 1;
             if (i >= args.len or std.mem.indexOfScalar(u8, args[i], '=') == null) return error.InvalidEnvironment;
             try env.append(a, args[i]);
@@ -82,17 +130,28 @@ fn cli(a: std.mem.Allocator, args: []const [:0]const u8) !u8 {
             i += 1;
             if (i >= args.len) return error.MissingOptionValue;
             arch = args[i];
-        } else if (std.mem.eql(u8, flag, "--max-instructions") or std.mem.eql(u8, flag, "--timeout-ms") or std.mem.eql(u8, flag, "--count")) {
+        } else if (std.mem.eql(u8, flag, "--max-instructions") or std.mem.eql(u8, flag, "--timeout-ms") or std.mem.eql(u8, flag, "--memory-mb") or std.mem.eql(u8, flag, "--count")) {
             i += 1;
             if (i >= args.len) return error.MissingOptionValue;
             const n = std.fmt.parseInt(u64, args[i], 10) catch return error.InvalidOptionValue;
-            if (std.mem.eql(u8, flag, "--max-instructions")) options.max_instructions = n else if (std.mem.eql(u8, flag, "--timeout-ms")) {
+            if (std.mem.eql(u8, flag, "--max-instructions")) limits.instructions = n else if (std.mem.eql(u8, flag, "--memory-mb")) {
+                if (n == 0 or n > 1 << 20) return error.InvalidOptionValue;
+                limits.memory = n;
+            } else if (std.mem.eql(u8, flag, "--timeout-ms")) {
                 if (n > 86_400_000) return error.InvalidOptionValue;
-                options.timeout_ms = n;
+                limits.timeout = n;
             } else count = @min(n, 100000);
         } else return error.UnknownOption;
     }
     if (i >= args.len) return error.MissingBinary;
+    const local = host.c.access(args[i].ptr, host.c.F_OK) == 0 or options.sysroot != null or std.mem.startsWith(u8, args[i], "/") or std.mem.startsWith(u8, args[i], ".");
+    // Like Docker, a bare name after `run` is an image; a file with that name wins.
+    const from_image = !local and i > 0 and std.mem.eql(u8, args[0], "run") or image_options.platform != null;
+    options.max_instructions = limits.instructions orelse if (from_image) std.math.maxInt(u64) else options.max_instructions;
+    options.timeout_ms = limits.timeout orelse if (from_image) 0 else options.timeout_ms;
+    options.memory_limit = @intCast((limits.memory orelse if (from_image) @as(u64, 2048) else 256) << 20);
+    options.jit = limits.jit orelse (from_image and @import("builtin").cpu.arch == .aarch64);
+    if (from_image) return runImage(a, init, args[i], args[i + 1 ..], env.items, options, image_options, stats);
     // With a sysroot, an absolute binary path that exists inside it names the guest file, as under chroot.
     const path = if (options.sysroot != null and std.fs.path.isAbsolutePosix(args[i])) blk: {
         const inside = try @import("filesystem.zig").chroot(a, options.sysroot, args[i], true);
@@ -137,6 +196,72 @@ fn cli(a: std.mem.Allocator, args: []const [:0]const u8) !u8 {
     var runtime = try Runtime.init(a, image, guest_args, env.items, options);
     defer runtime.deinit();
     return execute(&runtime, command, dump, count, stats, path);
+}
+const ImageOptions = struct { platform: ?[]const u8 = null, refresh: bool = false, quiet: bool = false, directory: ?[]const u8 = null, entrypoint: ?[]const u8 = null };
+fn runImage(a: std.mem.Allocator, init: std.process.Init, name: []const u8, args: []const [:0]const u8, extra: []const []const u8, base: @import("runtime.zig").Options, choice: ImageOptions, stats: bool) !u8 {
+    const c = host.c;
+    const wanted = choice.platform orelse "linux/amd64";
+    const cpu = if (std.mem.startsWith(u8, wanted, "linux/")) wanted[6..] else wanted;
+    const architecture = for ([_][2][]const u8{ .{ "amd64", "amd64" }, .{ "x86_64", "amd64" }, .{ "arm64", "arm64" }, .{ "arm64/v8", "arm64" }, .{ "aarch64", "arm64" }, .{ "riscv64", "riscv64" } }) |names| {
+        if (std.mem.eql(u8, cpu, names[0])) break names[1];
+    } else return error.UnsupportedPlatform;
+    var store = try @import("oci.zig").Store.init(a, init.io, init.environ_map.get("HOME"), init.environ_map.get("UNIVERSE_HOME"));
+    store.quiet = choice.quiet;
+    const image = try store.image(name, architecture, choice.refresh);
+    const root = try store.container(image.rootfs);
+    defer store.remove(root);
+    @import("process.zig").identity = 0;
+
+    var env: std.ArrayList([]const u8) = .empty;
+    const terminal = try std.fmt.allocPrint(a, "TERM={s}", .{init.environ_map.get("TERM") orelse "xterm"});
+    for ([_][]const []const u8{ &.{ "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "HOSTNAME=universe", terminal }, image.env, extra }) |list| for (list) |entry| {
+        const key = entry[0 .. (std.mem.indexOfScalar(u8, entry, '=') orelse continue) + 1];
+        for (env.items) |*old| {
+            if (std.mem.startsWith(u8, old.*, key)) {
+                old.* = entry;
+                break;
+            }
+        } else try env.append(a, entry);
+    };
+    var command: std.ArrayList([:0]const u8) = .empty;
+    if (choice.entrypoint) |entry| try command.append(a, try a.dupeZ(u8, entry)) else for (image.entrypoint) |word| try command.append(a, try a.dupeZ(u8, word));
+    if (args.len != 0) try command.appendSlice(a, args) else if (choice.entrypoint == null) for (image.command) |word| try command.append(a, try a.dupeZ(u8, word));
+    if (command.items.len == 0) return error.MissingCommand;
+
+    const chroot = @import("filesystem.zig").chroot;
+    const directory = try std.fs.path.resolvePosix(a, &.{ "/", image.directory, choice.directory orelse "" });
+    const start = try chroot(a, root, directory, true);
+    try std.Io.Dir.cwd().createDirPath(init.io, start);
+    if (c.chdir(start.ptr) != 0) return error.CannotEnterSysroot;
+    const path = for (env.items) |entry| {
+        if (std.mem.startsWith(u8, entry, "PATH=")) break entry[5..];
+    } else "";
+    var bytes: []const u8 = undefined;
+    for (0..5) |_| {
+        const program = try findProgram(a, root, directory, path, command.items[0]);
+        command.items[0] = program;
+        bytes = try host.readFile(a, try chroot(a, root, program, true));
+        const line = Runtime.shebang(bytes) orelse break;
+        if (line.argument) |argument| try command.insert(a, 0, try a.dupeZ(u8, argument));
+        try command.insert(a, 0, try a.dupeZ(u8, line.interpreter));
+    }
+    var options = base;
+    options.sysroot = root;
+    options.allow_files = true;
+    options.enosys = true;
+    var runtime = try Runtime.init(a, try elf.parse(bytes), command.items, env.items, options);
+    defer runtime.deinit();
+    return execute(&runtime, "run", false, 0, stats, command.items[0]);
+}
+fn findProgram(a: std.mem.Allocator, root: [:0]const u8, directory: []const u8, path: []const u8, name: []const u8) ![:0]const u8 {
+    var places = std.mem.splitScalar(u8, if (std.mem.indexOfScalar(u8, name, '/') != null) directory else path, ':');
+    while (places.next()) |place| {
+        const guest = try std.fs.path.resolvePosix(a, &.{ "/", place, name });
+        const target = try @import("filesystem.zig").chroot(a, root, guest, true);
+        const info = host.lstat(target) catch continue;
+        if (host.isRegular(info.mode) and info.mode & 0o111 != 0) return a.dupeZ(u8, guest);
+    }
+    return error.CommandNotFound;
 }
 // Like chroot(1), a Linux guest whose host working directory lies outside the sysroot starts at its "/".
 fn enterSysroot(a: std.mem.Allocator, root: [:0]const u8) ![:0]const u8 {
@@ -205,6 +330,7 @@ test {
     _ = @import("interpreter.zig");
     _ = @import("jit.zig");
     _ = @import("process.zig");
+    _ = @import("oci.zig");
     _ = @import("syscall/linux.zig");
     _ = @import("syscall/macos.zig");
 }
