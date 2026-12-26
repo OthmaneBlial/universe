@@ -207,6 +207,7 @@ function playground() {
     for (const tab of tabs) tab.setAttribute("aria-pressed", "false");
     if (worker) stop();
     $("argv").value = quote(file.name);
+    $("stdin").value = "";
     if (!known) {
       screen.textContent = `${file.name} is not an ELF, PE or Mach-O program.`;
       return finish("not a program");

@@ -18,6 +18,8 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/display.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/body.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/mono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
 <script defer src="app.js"></script>
 <script type="application/ld+json">
@@ -97,7 +99,7 @@
         </div>
       </div>
       <dl class="meter">
-        <div><dt>State</dt><dd id="state" role="status">ready</dd></div>
+        <div><dt>State</dt><dd><span id="state" role="status">ready</span></dd></div>
         <div><dt>Instructions executed</dt><dd id="count">0</dd></div>
         <div><dt>System calls</dt><dd id="calls">0</dd></div>
         <div><dt>Time</dt><dd id="speed">0 ms</dd></div>
@@ -114,7 +116,7 @@
   </div>
   <figure class="recording">
     <video controls muted playsinline preload="none" poster="assets/images.png" width="1312" height="784" aria-label="Terminal recording: Alpine for x86-64 and RISC-V, Python, Node.js and Debian images on a Mac"><source src="assets/images.mp4" type="video/mp4"></video>
-    <figcaption>Fig. 2. A real session on an Apple M2, recorded with <a href="https://github.com/OthmaneBlial/universe/blob/main/scripts/demo.py">scripts/demo.py</a>. Only idle waits are shortened.</figcaption>
+    <figcaption>Fig. 2. A real session on an Apple M2, recorded with <a href="https://github.com/OthmaneBlial/universe/blob/main/scripts/demo.py">scripts/demo.py</a>. Waits and pauses between keys are shortened.</figcaption>
   </figure>
 </section>
 
@@ -129,7 +131,7 @@
     </article>
     <article>
       <h3>Run one Linux tool</h3>
-      <p>Use a command that only ships for Linux, on files you choose, then forget about it.</p>
+      <p>Use a command that only ships for Linux. Its files live in the image cache, and nothing else on your Mac changes.</p>
       <div class="command"><code id="use-python">universe run python:3.13-alpine python -c "import platform; print(platform.system())"</code><button data-copy="use-python">Copy</button></div>
       <p class="result">Linux</p>
     </article>

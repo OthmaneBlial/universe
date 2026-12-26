@@ -1,6 +1,6 @@
-@font-face { font-family: Barlow; src: url("assets/fonts/body.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: Display; src: url("assets/fonts/display.woff2") format("woff2"); font-weight: 700; font-display: swap; }
-@font-face { font-family: Mono; src: url("assets/fonts/mono.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: Barlow; src: url("assets/fonts/body.woff2") format("woff2"); font-display: optional; }
+@font-face { font-family: Display; src: url("assets/fonts/display.woff2") format("woff2"); font-weight: 700; font-display: optional; }
+@font-face { font-family: Mono; src: url("assets/fonts/mono.woff2") format("woff2"); font-display: optional; }
 :root {
   --paper: #ece8dc;
   --sheet: #f6f3ea;
@@ -112,7 +112,7 @@ main > section.sheet:not(.hero) { padding-block: 92px 0; }
 .uses p { margin: 8px 0 16px; }
 .uses .result { font: 15px/1.4 var(--mono); color: var(--soft); margin: 0; }
 
-.scroll { overflow-x: auto; }
+.scroll { overflow-x: auto; position: relative; }
 table { border-collapse: collapse; width: 100%; border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); font-size: 17px; line-height: 1.4; }
 th, td { text-align: left; vertical-align: top; padding: 13px 18px 13px 0; border-top: 1px solid var(--rule); }
 thead th { border-top: 0; font-weight: 400; color: var(--soft); }
@@ -168,7 +168,7 @@ footer span { display: flex; flex-wrap: wrap; gap: 24px; }
   .docs-layout { grid-template-columns: minmax(0, 1fr); gap: 32px; }
   .docs-sidebar { position: static; }
   table { min-width: 860px; }
-  table.order, .scroll table.short { min-width: 0; }
+  table.order, .scroll table.short, .docs-content table { min-width: 0; }
 }
 @media (max-width: 640px) {
   body { font-size: 18px; }
@@ -176,7 +176,7 @@ footer span { display: flex; flex-wrap: wrap; gap: 24px; }
   .masthead div { gap: 14px; }
   .masthead div a:not(.solid) { display: none; }
   .masthead div a[href="docs.html"], .masthead div a[href="./"] { display: inline; }
-  .solid { padding: 8px 12px; }
+  .solid { padding: 8px 12px; white-space: nowrap; }
   .package { grid-template-columns: 1fr 92px 1fr; }
   .die b { font-size: 22px; writing-mode: vertical-rl; }
   .die span { font-size: 13px; }
