@@ -189,6 +189,11 @@ pub fn decode(m: *Memory, pc: u64) !ir.Instruction {
         i.vector_bytes = if (full) 16 else 8;
         i.dst = .{ .vector = @intCast(rd) };
         i.src = ir.reg(register(rn, false));
+    } else if (b & 0xffbffc00 == 0x1e204000) {
+        i.op = .scalar_to_vector; // FMOV Sd, Sn and Dd, Dn: copy the low lane and clear the rest.
+        i.width = if (b & 0x400000 != 0) 64 else 32;
+        i.dst = .{ .vector = @intCast(rd) };
+        i.src = .{ .vector = @intCast(rn) };
     } else if (b & 0x9ff80c00 == 0x0f000400) {
         const cmode = (b >> 12) & 15;
         const invert = b & 0x20000000 != 0;
@@ -971,5 +976,34 @@ test "ZIP, UZP, TRN and the hint space" {
         std.mem.writeInt(u32, &bytes, word, .little);
         try m.initialize(0x1000, &bytes);
         try std.testing.expectEqual(ir.Op.nop, (try decode(&m, 0x1000)).op);
+    }
+}
+
+test "scalar FMOV between vector registers copies the raw bits and clears the rest" {
+    const execute = @import("../interpreter.zig").execute;
+    var m = Memory.init(std.testing.allocator);
+    defer m.deinit();
+    try m.map(0x1000, 4096, .{ .read = true, .execute = true });
+    var s = @import("state.zig").State{ .architecture = .arm64 };
+    s.flags = .{ .carry = true, .zero = true };
+    const flags = s.flags.bits();
+    var pattern: [16]u8 = undefined;
+    std.mem.writeInt(u128, &pattern, 0x1122334455667788_7ff00001_80000001, .little); // Signalling NaNs stay as they are.
+    for ([_]struct { word: u32, source: u5, target: u5, expected: u128 }{
+        .{ .word = 0x1e6043df, .source = 30, .target = 31, .expected = 0x7ff00001_80000001 }, // fmov d31, d30
+        .{ .word = 0x1e2043df, .source = 30, .target = 31, .expected = 0x80000001 }, // fmov s31, s30
+        .{ .word = 0x1e604000, .source = 0, .target = 0, .expected = 0x7ff00001_80000001 }, // fmov d0, d0
+        .{ .word = 0x1e204041, .source = 2, .target = 1, .expected = 0x80000001 }, // fmov s1, s2
+    }) |case| {
+        var bytes: [4]u8 = undefined;
+        std.mem.writeInt(u32, &bytes, case.word, .little);
+        try m.initialize(0x1000, &bytes);
+        s.vectors = @splat(@splat(0xcc));
+        s.vectors[case.source] = pattern;
+        _ = try execute(&s, &m, try decode(&m, 0x1000));
+        try std.testing.expectEqual(case.expected, std.mem.readInt(u128, &s.vectors[case.target], .little));
+        if (case.source != case.target) try std.testing.expectEqualSlices(u8, &pattern, &s.vectors[case.source]);
+        try std.testing.expectEqual(flags, s.flags.bits());
+        s.pc = 0;
     }
 }
