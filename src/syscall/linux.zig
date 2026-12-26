@@ -401,7 +401,7 @@ pub const Linux = struct {
         child.directories = @splat(null);
         child.cwd = null;
         child.mask = l.creationMask();
-        child.threads = .{ .initial_id = pid, .initial = .{ .signal_mask = l.threads.metadata().signal_mask, .alternate_stack = l.threads.metadata().alternate_stack } };
+        child.threads = .{ .initial_id = pid, .initial = .{ .signal_mask = l.threads.metadata().signal_mask, .alternate_stack = l.threads.metadata().alternate_stack, .no_new_privs = l.threads.metadata().no_new_privs } };
         errdefer child.deinit();
         // Pin both working directories so either process can be re-entered after the other changes it.
         if (l.cwd == null) {
@@ -422,8 +422,9 @@ pub const Linux = struct {
     }
     pub fn afterExec(l: *Linux, heap: u64) void {
         const mask = l.threads.metadata().signal_mask;
+        const no_new_privs = l.threads.metadata().no_new_privs;
         l.threads.deinit(l.allocator);
-        l.threads = .{ .initial_id = l.pid, .initial = .{ .signal_mask = mask } };
+        l.threads = .{ .initial_id = l.pid, .initial = .{ .signal_mask = mask, .no_new_privs = no_new_privs } };
         for (&l.signal_actions) |*action| {
             const ignored = std.mem.readInt(u64, action[0..8], .little) == 1;
             action.* = @splat(0);
@@ -825,6 +826,16 @@ pub const Linux = struct {
                 const option: u32 = @truncate(a[0]);
                 // Guest identity is unprivileged and its capability bounding set is empty, independently of the host.
                 return switch (option) {
+                    2 => blk: { // PR_GET_PDEATHSIG: no parent death signal can be set.
+                        try m.writeInt(a[1], 32, 0);
+                        break :blk 0;
+                    },
+                    38 => blk: { // PR_SET_NO_NEW_PRIVS: recorded only, since the guest never gains privileges.
+                        if (a[1] != 1 or a[2] | a[3] | a[4] != 0) break :blk negative(22);
+                        l.threads.metadata().no_new_privs = true;
+                        break :blk 0;
+                    },
+                    39 => if (a[1] | a[2] | a[3] | a[4] != 0) negative(22) else @intFromBool(l.threads.metadata().no_new_privs), // PR_GET_NO_NEW_PRIVS
                     23 => if (a[1] <= 40) 0 else negative(22), // PR_CAPBSET_READ, through CAP_CHECKPOINT_RESTORE.
                     27 => 0, // PR_GET_SECUREBITS: no guest securebits are set.
                     24, 28 => negative(1), // Dropping the bounding set or setting securebits requires CAP_SETPCAP.
@@ -3447,6 +3458,41 @@ test "prctl exposes only the unprivileged guest bounding set and rejects privile
     }
     const after = [_]u32{ c.getuid(), c.geteuid(), c.getgid(), c.getegid() };
     try std.testing.expectEqualSlices(u32, &host_ids, &after);
+}
+
+test "prctl records no_new_privs and reports no parent death signal on each ABI" {
+    var m = Memory.init(std.testing.allocator);
+    defer m.deinit();
+    try m.map(0x1000, 4096, .{ .read = true, .write = true });
+    for ([_]@import("../loader/elf.zig").Architecture{ .x86_64, .arm64, .riscv64 }) |arch| {
+        var s = State{ .architecture = arch };
+        var l = Linux{ .allocator = std.testing.allocator };
+        defer l.deinit();
+        const op = try operation(s, if (arch == .x86_64) 157 else 167);
+        try m.writeInt(0x1000, 64, 0xaaaaaaaaaaaaaaaa);
+        try std.testing.expectEqual(@as(u64, 0), try l.invoke(&s, &m, op, .{ 2, 0x1000, 0, 0, 0, 0 }));
+        try std.testing.expectEqual(@as(u64, 0xaaaaaaaa00000000), try m.readInt(0x1000, 64, .read));
+        try std.testing.expectEqual(negative(14), try l.invoke(&s, &m, op, .{ 2, 0x9000, 0, 0, 0, 0 }));
+        try std.testing.expectEqual(@as(u64, 0), try l.invoke(&s, &m, op, .{ 39, 0, 0, 0, 0, 0 }));
+        // The flag only accepts 1 with zero trailing arguments, so it cannot be cleared.
+        for ([_][4]u64{ .{ 0, 0, 0, 0 }, .{ 2, 0, 0, 0 }, .{ 1, 1, 0, 0 }, .{ 1, 0, 1, 0 }, .{ 1, 0, 0, 1 } }) |bad|
+            try std.testing.expectEqual(negative(22), try l.invoke(&s, &m, op, .{ 38, bad[0], bad[1], bad[2], bad[3], 0 }));
+        try std.testing.expectEqual(@as(u64, 0), try l.invoke(&s, &m, op, .{ 39, 0, 0, 0, 0, 0 }));
+        for (0..2) |_| try std.testing.expectEqual(@as(u64, 0), try l.invoke(&s, &m, op, .{ 38, 1, 0, 0, 0, 0 }));
+        try std.testing.expectEqual(negative(22), try l.invoke(&s, &m, op, .{ 38, 0, 0, 0, 0, 0 }));
+        try std.testing.expectEqual(negative(22), try l.invoke(&s, &m, op, .{ 39, 1, 0, 0, 0, 0 }));
+        try std.testing.expectEqual(@as(u64, 1), try l.invoke(&s, &m, op, .{ 39, 0, 0, 0, 0, 0 }));
+        // Children inherit it, through both fork and exec.
+        var child = try l.fork(2);
+        defer child.deinit();
+        try std.testing.expectEqual(@as(u64, 1), try child.invoke(&s, &m, op, .{ 39, 0, 0, 0, 0, 0 }));
+        child.afterExec(0x4000);
+        try std.testing.expectEqual(@as(u64, 1), try child.invoke(&s, &m, op, .{ 39, 0, 0, 0, 0, 0 }));
+        // A new thread inherits it too.
+        _ = try l.threads.clone(std.testing.allocator, s, &m, .{ 0x10f00, 0x1800, 0, 0, 0, 0 });
+        try std.testing.expect(try l.threads.schedule(&s));
+        try std.testing.expectEqual(@as(u64, 1), try l.invoke(&s, &m, op, .{ 39, 0, 0, 0, 0, 0 }));
+    }
 }
 
 test "file advice validates all Linux ABIs and FIFO errors without changing file state" {

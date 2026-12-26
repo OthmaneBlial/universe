@@ -9,6 +9,7 @@ fn negative(n: u16) u64 {
 pub const Metadata = struct {
     clear_tid: u64 = 0,
     signal_mask: u64 = 0,
+    no_new_privs: bool = false,
     saved_signal_mask: ?u64 = null,
     poll_deadline: ?u64 = null,
     alternate_stack: [24]u8 = .{ 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
@@ -167,7 +168,7 @@ pub const Threads = struct {
         const tid = t.next_id;
         if (flags & 0x100000 != 0) try m.writeInt(args[2], 32, tid);
         if (flags & 0x1000000 != 0) try m.writeInt(child_tid, 32, tid);
-        const thread = Thread{ .id = tid, .context = child, .data = .{ .clear_tid = if (flags & 0x200000 != 0) child_tid else 0, .signal_mask = t.metadata().signal_mask } };
+        const thread = Thread{ .id = tid, .context = child, .data = .{ .clear_tid = if (flags & 0x200000 != 0) child_tid else 0, .signal_mask = t.metadata().signal_mask, .no_new_privs = t.metadata().no_new_privs } };
         if (slot == t.records.items.len) t.records.appendAssumeCapacity(thread) else t.records.items[slot] = thread;
         t.next_id += 1;
         t.yield_pending = true;
