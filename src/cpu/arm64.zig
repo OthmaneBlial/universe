@@ -180,6 +180,17 @@ pub fn decode(m: *Memory, pc: u64) !ir.Instruction {
         i.sign_result = signed_move;
         i.vector_index = @intCast(imm5 >> @as(u5, @intCast(size + 1)));
         i.src = .{ .vector = @intCast(rn) };
+    } else if (b & 0xffa01fe0 == 0x1e201000) {
+        // FMOV Sd or Dd, #imm: VFPExpandImm gives sign, NOT(b6), b6 repeated, b5:b4, then the fraction b3:b0.
+        const double = b & 0x400000 != 0;
+        const byte: u64 = (b >> 13) & 255;
+        const b6 = (byte >> 6) & 1;
+        const repeated: u64 = b6 * @as(u64, if (double) 0xff else 0x1f);
+        const exponent = (b6 ^ 1) << @as(u6, if (double) 10 else 7) | repeated << 2 | (byte >> 4 & 3);
+        i.op = .scalar_to_vector;
+        i.width = if (double) 64 else 32;
+        i.dst = .{ .vector = @intCast(rd) };
+        i.src = ir.imm((byte >> 7) << @as(u6, if (double) 63 else 31) | exponent << @as(u6, if (double) 52 else 23) | (byte & 15) << @as(u6, if (double) 48 else 19));
     } else if (b & 0xbfe0fc00 == 0x0e000c00) {
         const size = @ctz((b >> 16) & 31);
         const full = b & 0x40000000 != 0;
@@ -644,6 +655,36 @@ test "SIMD immediates, general DUP, all vector registers and checked pair writeb
     try std.testing.expectError(error.UnmappedMemory, @import("../interpreter.zig").execute(&s, &m, try decode(&m, 0x1000)));
     try std.testing.expectEqual(@as(u64, 0x2ff8), s.get(0));
     try std.testing.expectEqualDeep(before, s.vectors);
+}
+
+test "scalar FMOV writes every 8-bit immediate and clears the rest of the register" {
+    const execute = @import("../interpreter.zig").execute;
+    var m = Memory.init(std.testing.allocator);
+    defer m.deinit();
+    try m.map(0x1000, 4096, .{ .read = true, .execute = true });
+    var s = @import("state.zig").State{ .architecture = .arm64 };
+    var bytes: [4]u8 = undefined;
+    for (0..256) |imm8| {
+        // The Arm ARM's table of values: +/- n/16 * 2^r, with n in 16..31 and r in -3..4.
+        const n: f64 = @floatFromInt(16 + (imm8 & 15));
+        const r = @as(i32, @intCast((imm8 >> 4 & 7) ^ 4)) - 3;
+        const sign: f64 = if (imm8 & 128 != 0) -1 else 1;
+        const value = sign * n / 16 * std.math.pow(f64, 2, @floatFromInt(r));
+        const rd: u5 = @truncate(imm8);
+        for ([_]u32{ 0x1e201000, 0x1e601000 }) |base| {
+            std.mem.writeInt(u32, &bytes, base | @as(u32, @intCast(imm8)) << 13 | rd, .little);
+            try m.initialize(0x1000, &bytes);
+            s.vectors[rd] = @splat(0xcc);
+            _ = try execute(&s, &m, try decode(&m, 0x1000));
+            const expected: u64 = if (base == 0x1e601000) @bitCast(value) else @as(u32, @bitCast(@as(f32, @floatCast(value))));
+            try std.testing.expectEqual(@as(u128, expected), std.mem.readInt(u128, &s.vectors[rd], .little));
+            s.pc = 0;
+        }
+    }
+    std.mem.writeInt(u32, &bytes, 0x1e60101e, .little); // fmov d30, #2.0
+    try m.initialize(0x1000, &bytes);
+    _ = try execute(&s, &m, try decode(&m, 0x1000));
+    try std.testing.expectEqual(@as(f64, 2.0), @as(f64, @bitCast(std.mem.readInt(u64, s.vectors[30][0..8], .little))));
 }
 
 test "signed and unsigned multiply long and high halves" {
