@@ -37,13 +37,13 @@ pub const c = @cImport({
     @cInclude("sys/stat.h");
     @cInclude("sys/statvfs.h");
     @cInclude("sys/resource.h");
-    @cInclude("sys/xattr.h");
     if (builtin.os.tag == .macos) {
         @cInclude("sys/attr.h");
         @cInclude("sys/mount.h");
         @cInclude("sys/clonefile.h");
     } else {
         @cInclude("sys/vfs.h");
+        @cInclude("sys/xattr.h");
     }
     @cInclude("sys/utsname.h");
     @cInclude("stdlib.h");
@@ -53,6 +53,12 @@ pub const c = @cImport({
     @cInclude("poll.h");
     @cInclude("signal.h");
 });
+// Zig ships no sys/xattr.h for macOS, which a build for an older macOS version needs.
+pub const xattr = struct {
+    pub const no_follow = 1;
+    pub extern "c" fn listxattr([*:0]const u8, ?[*]u8, usize, c_int) isize;
+    pub extern "c" fn setxattr([*:0]const u8, [*:0]const u8, *const anyopaque, usize, u32, c_int) c_int;
+};
 pub fn diskStatFd(fd: c_int) !DiskStat {
     return diskStat(null, fd);
 }

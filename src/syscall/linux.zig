@@ -2189,7 +2189,7 @@ pub const Linux = struct {
                 defer l.allocator.free(host_path);
                 var native: [64 * 1024]u8 = undefined;
                 const length = if (@import("builtin").os.tag == .macos)
-                    c.listxattr(host_path.ptr, &native, native.len, c.XATTR_NOFOLLOW)
+                    host.xattr.listxattr(host_path.ptr, &native, native.len, host.xattr.no_follow)
                 else
                     c.llistxattr(host_path.ptr, &native, native.len);
                 if (length < 0) return if (host.errno() == c.ERANGE) negative(7) else hostError();
@@ -2878,7 +2878,7 @@ test "llistxattr maps the three Linux ABIs, filters native metadata, and checks 
     const path = try std.fmt.allocPrintSentinel(allocator, "{s}/file", .{root}, 0);
     defer allocator.free(path);
     const stored = if (@import("builtin").os.tag == .macos)
-        c.setxattr(path.ptr, "user.universe", "x", 1, 0, 0)
+        host.xattr.setxattr(path.ptr, "user.universe", "x", 1, 0, 0)
     else
         c.setxattr(path.ptr, "user.universe", "x", 1, 0);
     try std.testing.expectEqual(@as(c_int, 0), stored);

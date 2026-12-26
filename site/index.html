@@ -155,13 +155,16 @@
 <section class="sheet" aria-labelledby="speed-title">
   <div class="split">
     <h2 id="speed-title">Speed, as measured</h2>
-    <p>UNIVERSE translates machine code to ARM64 as it runs, and falls back to an interpreter for the rest. It is far slower than native code. These are times on an Apple M2, and <a href="https://github.com/OthmaneBlial/universe/blob/main/benchmarks/results.md">you can repeat them</a>.</p>
+    <p>UNIVERSE translates machine code to ARM64 as it runs, and falls back to an interpreter for the rest. It is far slower than native code. These are CPU times on an Apple M2 for x86-64 programs, start-up included, and <a href="https://github.com/OthmaneBlial/universe/blob/main/benchmarks/results.md">you can repeat them</a>.</p>
   </div>
   <div class="scroll" tabindex="0" role="region" aria-label="Benchmark table">
   <table>
     <thead><tr><th scope="col">Workload</th><th scope="col">Interpreter</th><th scope="col">JIT</th><th scope="col">Speedup</th></tr></thead>
     <tbody>
-<!-- benchmarks -->
+      <tr><th scope="row">Python 3.13: JSON and SHA-256 of 5,000 numbers</th><td>36.5 s</td><td>3.4 s</td><td>10.8×</td></tr>
+      <tr><th scope="row">Bash 5.2: 20,000 additions in a loop</th><td>20.4 s</td><td>1.6 s</td><td>12.9×</td></tr>
+      <tr><th scope="row">Node.js 22: start, sort and print</th><td>10.4 s</td><td>2.2 s</td><td>4.7×</td></tr>
+      <tr><th scope="row">C integer loop, 1.3 million instructions</th><td>59.3 ms</td><td>13.4 ms</td><td>4.4×</td></tr>
     </tbody>
   </table>
   </div>

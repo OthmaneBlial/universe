@@ -1,39 +1,60 @@
+<h1 align="center">UNIVERSE</h1>
+
 <p align="center">
-  <img src="docs/assets/universe-banner.svg" alt="UNIVERSE — one runtime for foreign machine code" width="100%">
+  <strong>Run Linux containers and foreign binaries on a Mac. No VM, no Docker, no QEMU.</strong>
 </p>
 
 <p align="center">
-  <strong>Run software built for another world.</strong><br>
-  An experimental binary runtime with its own CPU engine, loaders and OS compatibility layers.
-</p>
-
-<p align="center">
+  <a href="https://othmaneblial.github.io/universe/#playground"><b>Try it in your browser</b></a> &nbsp;·&nbsp;
   <a href="https://othmaneblial.github.io/universe/">Website</a> &nbsp;·&nbsp;
   <a href="https://github.com/OthmaneBlial/universe/releases/latest">Download</a> &nbsp;·&nbsp;
-  <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
-  <a href="docs/compatibility.md">Compatibility</a> &nbsp;·&nbsp;
-  <a href="docs/roadmap.md">Roadmap</a>
+  <a href="docs/images.md">Images</a> &nbsp;·&nbsp;
+  <a href="docs/compatibility.md">Compatibility</a>
 </p>
-
-<p align="center"><sub>Zig 0.16.0 &nbsp; / &nbsp; macOS + Linux hosts &nbsp; / &nbsp; Apache-2.0</sub></p>
 
 <p align="center">
-  <img src="docs/assets/alpine-shell.svg" width="760" alt="Recorded terminal: an Alpine Linux x86-64 shell under UNIVERSE on an ARM64 Mac reports Linux x86_64, runs git, vim and Lua, and lists /usr/bin">
-  <br><sub>A real recording on an Apple M2: Alpine Linux's own x86-64 shell, git, vim and Lua, unchanged (<a href="scripts/demo.py">reproduce it</a>; only idle waits are shortened). <a href="docs/python.md">CPython's REPL works too.</a></sub>
+  <img src="docs/assets/images.svg" width="760" alt="Recorded terminal on an ARM64 Mac: universe run starts Alpine for x86-64 and RISC-V, then Python, Node.js and Debian images, and each prints its output">
+  <br><sub>A real session on an Apple M2 (<a href="scripts/demo.py">recorded with this script</a>, waits shortened).</sub>
 </p>
+
+```sh
+curl -fsSL https://othmaneblial.github.io/universe/install.sh | sh
+universe run alpine
+```
+
+Or `brew install othmaneblial/tap/universe`, or [build it](#build-from-source) with Zig.
+
+UNIVERSE is one 2 MB program with no dependencies. It pulls the image, loads the
+binary, runs the machine code with its own CPU engine and answers the system calls
+itself. It is **experimental and not a sandbox**: run only what you trust.
+
+## What you can do
+
+```sh
+universe run --platform linux/riscv64 alpine uname -m        # riscv64
+universe run python:3.13-alpine python -c 'print(6 * 7)'     # 42
+universe run node:22-alpine node -p 'process.arch'           # x64
+universe ./hello.exe                                         # a Windows console program
+universe trace ./program                                     # every system call it makes
+```
+
+- **Any of three CPUs.** x86-64, ARM64 and RISC-V Linux programs, on the same Mac.
+- **No daemon.** Nothing runs in the background, and every run gets a clean copy of
+  the image.
+- **Runs in a web page.** The same engine compiles to WebAssembly. The
+  [playground](https://othmaneblial.github.io/universe/#playground) runs Linux,
+  Windows and macOS binaries, including one you drop on it.
+- **Readable.** Loaders, decoders, interpreter, JIT and OS layers, all in Zig with only
+  the standard library.
 
 ## What works today
 
-UNIVERSE executes foreign machine code on an ARM64 Mac using its own Zig
-interpreter and optional ARM64 JIT. Its loaders read Linux ELF64, Windows PE32+
-and library-free macOS Mach-O64 binaries. The runtime implements CPU and OS
-compatibility itself.
+Every line below is an unchanged download, checked for exact output in both the
+interpreter and the JIT.
 
-The useful milestone is already here: **unchanged downloaded applications run**.
-The tests check their output, exit status and real file bytes in both engines.
-
-| Applications | Verified workflows |
+| Programs | What is checked |
 | :--- | :--- |
+| **Container images** — Alpine (x86-64, ARM64, RISC-V), Debian, Python 3.13, Node.js 22, Ruby, Perl | Pulled from Docker Hub and started with their own entrypoint, environment and user; output compared with the expected result |
 | **Node.js 22** — Alpine Linux x86-64 | V8 runs and its generated x86-64 code executes: fs, crypto, zlib, BigInt, timers, promises and exit codes |
 | **fzf · Hugo · bat · eza · glow** — Go and Rust, Linux x86-64 | Static release binaries; fzf rankings, bat highlighting and glow rendering match the native macOS builds byte for byte, and Hugo builds a real site |
 | **CPython 3.13** — Linux x86-64 (musl) | The official python-build-standalone interpreter: interactive REPL, json, re, sqlite3, threads, Unicode files and `subprocess` pipelines |
@@ -44,83 +65,83 @@ The tests check their output, exit status and real file bytes in both engines.
 | **GNU Hello · coreutils** — dynamic Linux x86-64 | Unchanged glibc loader and libraries; greetings, text/binary processing, sorting, counting, Base64, sleeps, SHA-256, listings and file metadata |
 | **Source-built guests** — x86-64, AArch64, RISC-V64 | CPU instructions, memory, threads, processes and selected Linux/Windows/Darwin APIs |
 
-Execution is verified on **Apple M2 / macOS ARM64**, with selected Linux guests also
-checked on a real **ARM64 Linux** host (kernel 6.11). x86-64 Linux host builds are cross-compiled only. Compatibility is
-experimental and varies by application. See the [exact supported profile](docs/compatibility.md).
+It runs on Apple silicon Macs and on ARM64 and x86-64 Linux. The JIT needs an ARM64
+host. The x86-64 Linux build has only been run under emulation so far.
 
-## Quick start
+## How fast is it?
 
-Install **Zig 0.16.0** and **Python 3**, then build and run a tiny foreign guest:
+Far slower than native code, and much faster than it was. CPU times on an
+Apple M2, start-up included:
+
+| x86-64 program | Interpreter | JIT |
+| :--- | ---: | ---: |
+| Python 3.13: JSON and SHA-256 of 5,000 numbers | 36.5 s | 3.4 s |
+| Bash 5.2: 20,000 additions in a loop | 20.4 s | 1.6 s |
+| Node.js 22: start, sort and print | 10.4 s | 2.2 s |
+| C integer loop, 1.3 million instructions | 59.3 ms | 13.4 ms |
+
+That C loop takes 2.5 ms natively. The first three run in unchanged container images.
+
+[All numbers and how to repeat them](benchmarks/results.md).
+
+## How it compares
+
+| Project | Runs | How | Choose it for |
+| :--- | :--- | :--- | :--- |
+| **UNIVERSE** | Linux x86-64, ARM64, RISC-V; Windows x86-64 console programs; small macOS programs; images | Its own CPU engine and OS layer | One small tool for foreign binaries and images, and readable internals |
+| [Blink](https://github.com/jart/blink) | Linux x86-64 | Its own CPU engine and OS layer | A tiny, mature way to run x86-64 Linux programs |
+| [Sogen](https://github.com/momo5502/sogen) | Windows, Linux and macOS programs | Several CPU backends with real system DLLs | Analysing Windows programs, including graphical ones |
+| [box64](https://github.com/ptitSeb/box64) | Linux x86-64, on Linux hosts | JIT plus the host's native libraries | Games and desktop programs on ARM Linux |
+| [Apple container](https://github.com/apple/container) | Linux images, macOS 26 | A light VM for each container | A real Linux kernel, networking and isolation |
+| [dockless](https://github.com/tnayuki/dockless) | Linux images, macOS 26 | Native ARM64 code, system calls answered by macOS | Fast local containers with the Docker CLI and networking |
+
+## Limits
+
+- **Not a security sandbox.** Guests act with your user's permissions. [Details](docs/security.md).
+- **No networking.** Servers and package managers inside an image do not work.
+- **No graphical programs.** Windows support is a tested part of the Win32 console API,
+  and macOS support covers small programs that do not use system libraries.
+- **Incomplete CPUs.** Many ARM64 images stop on a missing vector instruction. A stop
+  names the instruction, so please [report it](https://github.com/OthmaneBlial/universe/issues/new/choose).
+
+The [compatibility page](docs/compatibility.md) has the exact list.
+
+## Build from source
+
+Install [Zig 0.16.0](https://ziglang.org/download/):
 
 ```sh
 git clone https://github.com/OthmaneBlial/universe.git
 cd universe
 zig build -Doptimize=ReleaseSafe
+./zig-out/bin/universe run alpine cat /etc/os-release
+```
+
+With Python 3 you can also build a tiny foreign guest and run it as a plain binary:
+
+```sh
 python3 scripts/fixtures.py --arch x86_64
 ./zig-out/bin/universe artifacts/guests/x86_64/hello-asm
 # Hello from x86-64 Linux!
 ```
 
-On an ARM64 host, add `--jit` to enable the optional JIT. Unsupported operations
-still stop with a named error, guest address and instruction bytes. Guest exit
-codes pass through; runtime faults return `125`.
-
-## Try a real application
-
-Download scripts verify pinned upstream checksums. Guest applications stay in
-`artifacts/` and are not bundled with UNIVERSE.
-
-**Read JSON with Linux jq:**
+Binaries get no file access and a limited run time unless you ask:
+`--allow-files` grants your own file access, `--unlimited` removes the limits, `--jit`
+turns on translation. For example, Linux `jq` and the Windows build of 7-Zip:
 
 ```sh
 python3 scripts/public-apps.py
 printf '{"answer":42}\n' | ./zig-out/bin/universe artifacts/public-apps/jq '.answer'
 # 42
-```
-
-**Run unchanged Linux CPython 3.13 on your Mac:**
-
-```sh
-python3 scripts/python.py
-./zig-out/bin/universe --unlimited --allow-files \
-  --sysroot artifacts/python-x86_64/sysroot /opt/python/bin/python3 \
-  -c 'import platform; print(platform.machine(), platform.system())'
-# x86_64 Linux
-```
-
-**Commit with Alpine Linux's git:**
-
-```sh
-python3 scripts/alpine.py
-mkdir -p artifacts/alpine-x86_64/sysroot/tmp/demo
-./zig-out/bin/universe --unlimited --allow-files \
-  --sysroot artifacts/alpine-x86_64/sysroot /usr/bin/git -C /tmp/demo init -b main
-# Initialized empty Git repository in /tmp/demo/.git/
-```
-
-**Run dynamic GNU coreutils with Debian's original libraries:**
-
-```sh
-python3 scripts/debian.py --coreutils
-printf 'z\na\nb\n' | ./zig-out/bin/universe --allow-files \
-  --sysroot artifacts/debian-coreutils-amd64/sysroot \
-  artifacts/debian-coreutils-amd64/sysroot/usr/bin/sort
-# a
-# b
-# z
-```
-
-**Create an archive with Windows 7-Zip:**
-
-```sh
 python3 scripts/public-apps.py --windows
 ./zig-out/bin/universe --allow-files artifacts/public-apps/7za.exe \
   a -tzip -mmt=off -mx=1 artifacts/readme.zip README.md
 # Everything is Ok
 ```
 
-[CPython](docs/python.md) · [Node.js, Go and Rust](docs/node-and-go.md) · [Alpine apps](docs/git.md) · [Downloaded application checks](docs/public-apps.md) ·
-[Debian/glibc](docs/debian.md) · [Windows compatibility](docs/windows.md)
+More walkthroughs: [Python](docs/python.md) · [Node.js, Go and Rust](docs/node-and-go.md) ·
+[git, vim, GCC on Alpine](docs/git.md) · [Debian and glibc](docs/debian.md) ·
+[Windows](docs/windows.md)
 
 ## How it works
 
@@ -158,47 +179,12 @@ Darwin syscall subset; dyld and LibSystem remain unsupported.
 The debugger supports stepping, breakpoints, registers, memory, stack,
 disassembly, IR and syscall inspection. [Debugger commands](docs/debugger.md).
 
-## Verify locally
+## Contributing
 
-```sh
-./scripts/check.sh
-```
-
-The full local check rebuilds source guests, checks CPU/API behavior and output
-against independent oracles, compares both engines and runs bounded fuzzing.
-Optional downloaded-app suites run separately after fetching their inputs:
-
-```sh
-python3 tests/public-apps.py
-python3 tests/public-apps.py --windows
-python3 tests/debian.py
-python3 tests/coreutils.py
-python3 tests/python.py
-python3 tests/git.py
-python3 tests/terminal-apps.py
-python3 tests/gcc.py
-python3 tests/alpine-tools.py
-python3 tests/node.py
-```
-
-Run `python3 scripts/debian.py`, `scripts/python.py` or `scripts/alpine.py` (`--gcc`, `--node`) before the matching suite. GitHub Actions remains
-disabled; validation runs locally. [Validation evidence](docs/validation.md) ·
-[Measured benchmarks](benchmarks/results.md).
-
-## Boundaries
-
-**Experimental compatibility.** Supported workflows do not establish broad
-Windows, Linux or macOS application support, a complete ISA or native performance.
-The JIT remains opt-in. [Compatibility and limits](docs/compatibility.md).
-
-**Files are opt-in.** The guest environment is empty unless `--env` is supplied.
-`--allow-files` grants access with the host user's permissions, including writes.
-The runtime is not a security sandbox. [Security profile](docs/security.md).
-
-## Contribute
-
-Bring a small failing guest, a reproducible command and an expected result.
-[Open an issue](https://github.com/OthmaneBlial/universe/issues) or follow the
-[roadmap](docs/roadmap.md).
+A program that fails is a good contribution: [open an issue](https://github.com/OthmaneBlial/universe/issues/new/choose)
+with the command. To fix one, start with [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[good first issues](https://github.com/OthmaneBlial/universe/labels/good%20first%20issue).
+`./scripts/check.sh` runs the full local check; GitHub Actions is off.
+[Validation evidence](docs/validation.md) · [Roadmap](docs/roadmap.md)
 
 [Apache-2.0](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

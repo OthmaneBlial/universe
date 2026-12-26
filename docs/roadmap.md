@@ -1,5 +1,19 @@
 # Roadmap
 
+## Next
+
+In this order, because each one unlocks many programs at once:
+
+1. **ARM64 vector instructions.** Load/store multiple structures and the scalar
+   floating-point moves stop most ARM64 images other than Alpine.
+2. **Networking for guests.** Client sockets first, so package managers work, then
+   published ports.
+3. **Volumes** for images, to share one host directory explicitly.
+4. **More x86-64 vector code in the JIT**, and a JIT for x86-64 hosts.
+5. **A real x86-64 Linux test host.** That build has only run under emulation.
+
+Everything below is the detailed history and the older milestones.
+
 ## Practical application milestone
 
 The user defined the “50%” milestone as finding useful Linux or Windows apps

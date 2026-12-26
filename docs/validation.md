@@ -1,4 +1,22 @@
-# v0.1.0 validation evidence
+# Validation evidence
+
+## v0.5.0
+
+Validated locally on 2026-12-26: Apple M2, macOS 26 on ARM64, Zig 0.16.0. GitHub Actions
+is off, so these results come from this Mac and not from a hosted service.
+
+| Check | Result |
+|---|---|
+| `./scripts/check.sh` | Passes: 243 Zig tests, integration checks, x87/SSE/MMX oracles, browser engine test, site check and 10,000 fuzz mutations |
+| Application suites | Public apps, Windows 7-Zip, git, terminal apps, GCC, Alpine tools, Node.js, Debian, coreutils and CPython pass in both engines |
+| Container images | Alpine on amd64, arm64 and riscv64; Python 3.13, Node.js 22, Debian, Ruby and Perl on amd64 print the expected output |
+| Known image failures | `ubuntu` and `python` on arm64 stop on an unsupported vector or floating-point instruction |
+| ARM64 Linux host | In a Linux VM on this Mac: Alpine amd64 and riscv64, Debian and Python images run |
+| x86-64 Linux host | Alpine arm64 and amd64 run under emulated x86-64 only; no physical x86-64 host was used |
+| Installer | Release archives install and run Alpine for three CPUs on macOS 26, ARM64 Linux and emulated x86-64 Linux; a wrong checksum installs nothing. The macOS build targets macOS 13 but has only run on 26 |
+| Browser | Linux x86-64, ARM64 and RISC-V, Windows and macOS guests and jq run in Chrome |
+
+## v0.1.0
 
 Validated locally on 2026-10-01: Apple M2, macOS 26.6 ARM64, Zig 0.16.0,
 Python 3.14. The runtime was built in ReleaseSafe; Zig unit tests use Debug.

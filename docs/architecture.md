@@ -5,6 +5,8 @@ virtual machine, container or host executable loader.
 
 ```mermaid
 flowchart TD
+    Image[OCI image reference] --> Pull[Registry pull, digest checks, layer unpacking]
+    Pull --> Binary
     Binary --> ELF[Validated ELF64 parser]
     Binary --> PE[Validated PE32+ parser]
     Binary --> MachO[Validated Mach-O64 parser]
@@ -14,7 +16,7 @@ flowchart TD
     Memory --> Decode[x86-64 / RV64IMAC + F/D/CSR subset / AArch64 decoders]
     Decode --> UIR[Typed instruction IR]
     UIR --> Interpreter[Zig interpreter]
-    UIR --> JIT[ARM64 host register-block JIT]
+    UIR --> JIT[ARM64 host JIT]
     Interpreter --> Linux[Linux syscall ABI translation]
     Linux --> Host[POSIX host services]
     Linux --> Devices[Guest null and zero devices]
@@ -24,9 +26,19 @@ flowchart TD
     Darwin --> Host
 ```
 
+`universe run <image>` lives in `src/oci.zig`: it resolves the platform's manifest,
+checks each blob against its digest, unpacks layers and whiteouts into the cache and
+starts the image's entrypoint in a private copy. [Image guide](images.md).
+
+The website's playground is the same source compiled for WebAssembly by
+`zig build playground`. `src/wasm.zig` supplies the few C functions that a web page can
+answer, such as output, input and the clock; file, process and thread calls report that
+they are unavailable. It uses the interpreter.
+
 The file bytes remain owned by the CLI until the runtime is destroyed. Loaders
 copy loadable segment/section data into separately allocated guest regions. BSS starts at zero.
-No guest address is cast to a host pointer. Decoders fetch from executable
+In the interpreter no guest address is cast to a host pointer; the [JIT](jit.md) uses
+translations that passed the same permission checks. Decoders fetch from executable
 regions; interpreted loads and stores enforce read/write permissions.
 
 Registers, operand addressing, integer widths and control transfers are explicit

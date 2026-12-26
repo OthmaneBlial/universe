@@ -5,6 +5,7 @@ pub fn build(b: *std.Build) void {
         .target = b.standardTargetOptions(.{}),
         .optimize = b.standardOptimizeOption(.{}),
         .link_libc = true,
+        .strip = b.option(bool, "strip", "Leave out debug information"),
     });
     const exe = b.addExecutable(.{ .name = "universe", .root_module = mod });
     b.installArtifact(exe);
