@@ -154,6 +154,16 @@ pub fn executeRef(s: *State, m: *Memory, i: *const ir.Instruction) !bool {
             try m.write(addr, &@as([64]u8, @splat(0)));
         },
         .direction => s.flags.direction = i.src.imm != 0,
+        .carry => s.flags.carry = if (i.src.imm == 2) !s.flags.carry else i.src.imm != 0,
+        .load_flags => s.set(0, s.get(0) & ~@as(u64, 0xff00) | (s.flags.bits() & 0xd5 | 2) << 8),
+        .store_flags => {
+            const v = s.get(0) >> 8;
+            s.flags.carry = v & 1 != 0;
+            s.flags.parity = v & 4 != 0;
+            s.flags.auxiliary = v & 16 != 0;
+            s.flags.zero = v & 64 != 0;
+            s.flags.sign = v & 128 != 0;
+        },
         .string_move, .string_store, .string_load, .string_compare, .string_scan => {
             const address_mask = ir.mask(i.address_width);
             const count = s.get(1) & address_mask;
@@ -540,7 +550,7 @@ fn arithmetic(s: *State, m: *Memory, i: *const ir.Instruction) !void {
             const high: u6 = @intCast(w - 1);
             var carry = s.flags.carry;
             v = a;
-            for (0..count) |_| {
+            for (0..@as(u6, @intCast(count))) |_| {
                 if (i.op == .rcl) {
                     const out = (v >> high) & 1 != 0;
                     v = ((v << 1) | @intFromBool(carry)) & mask;

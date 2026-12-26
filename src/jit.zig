@@ -1605,6 +1605,7 @@ pub const Jit = struct {
     /// Runs translated code for at most `remaining` guest instructions. False means the caller must interpret the
     /// instruction at the current pc: it is cold, a system call, or an access that needs the full memory checks.
     pub fn run(j: *Jit, s: *State, m: *Memory, remaining: u64) !bool {
+        if (builtin.cpu.arch != .aarch64) return false; // init never succeeds on other hosts.
         if (remaining == 0) return false;
         const context = j.context;
         if (j.generation != m.code_generation) {

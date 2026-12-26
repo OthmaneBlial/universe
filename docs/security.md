@@ -6,7 +6,7 @@ run hostile binaries outside a separately isolated operating system environment.
 Guest addresses index bounded allocations; they never become arbitrary host
 pointers. Mappings enforce permissions for reads, writes and instruction fetch.
 The loader checks file ranges, integer overflows, segment sizes, alignment and
-entry permissions. The default guest memory cap is 256 MiB, file input cap 64 MiB,
+entry permissions. The default guest memory cap is 256 MiB, file input cap 512 MiB,
 stack 1 MiB, heap reservation 16 MiB, mapping count 1024. Execution defaults to
 10 million instructions and 10 seconds, checked every 4096 instructions.
 Binary inputs open without blocking on a FIFO and must be regular files.
@@ -57,7 +57,15 @@ a successful fuzz campaign. Reproducible malformed-input and invalid-memory
 integration cases are also run by the local check script. Passing these is not
 a claim that all malicious inputs have been ruled out.
 
-The ARM64 JIT creates RW host pages and switches them to RX before execution;
-code invalidation and execute permission checks are tested. Native code only
-accesses the bounded register array, not guest-selected host pointers. Windows
-API gateways validate guest buffers and serialize arguments explicitly.
+The ARM64 JIT keeps its code region writable or executable, never both at once.
+After a permission check its native code accesses guest memory directly, so a JIT bug
+could reach host memory. [JIT design](jit.md). Windows API gateways validate guest
+buffers and serialize arguments explicitly.
+
+## Container images
+
+`universe run <image>` gives the guest file access inside a private copy of the image
+and removes the default instruction and time limits. The copy is a path prefix, not a
+security boundary. Every blob is checked against its digest, and layers are unpacked
+with paths resolved inside the image directory, but a hostile program is still running
+with your user's permissions.

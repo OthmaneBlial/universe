@@ -12,9 +12,11 @@ pub const Permissions = struct {
         };
     }
 };
-var code_generations = std.atomic.Value(u64).init(0);
+// Guest threads share one host thread, so a plain counter is enough.
+var code_generations: u64 = 0;
 fn nextCodeGeneration() u64 {
-    return code_generations.fetchAdd(1, .monotonic) + 1;
+    code_generations += 1;
+    return code_generations;
 }
 pub const Fault = struct { address: u64, size: usize, access: Access };
 // Anonymous host pages back owned mappings: the host zero-fills and commits them lazily, so large
@@ -396,9 +398,9 @@ pub const Memory = struct {
             const off: usize = @intCast(address + prepared - r.address);
             const n = @min(size - prepared, r.data.len - off);
             if (r.dirty) |dirty| {
-                const first = (dirty.offset + off) / page_size;
-                const last = (dirty.offset + off + n - 1) / page_size;
-                for (first..last + 1) |page| try dirty.pages.put(m.allocator, page, {});
+                var page = (dirty.offset + off) / page_size;
+                const end = (dirty.offset + off + n - 1) / page_size + 1;
+                while (page < end) : (page += 1) try dirty.pages.put(m.allocator, page, {});
             }
             prepared += n;
         }

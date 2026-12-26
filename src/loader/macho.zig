@@ -35,7 +35,7 @@ pub const Image = struct {
                         if (address != 0 or filesz != 0 or prot != 0 or try integer(u32, image.bytes, off + 56) != 0) return error.InvalidMachOPageZero;
                     } else if (size != 0) {
                         const page: usize = if (image.architecture == .arm64) 16384 else 4096;
-                        if (address < page or address % page != 0 or size > m.limit or address > 0x800000000000 - size) return error.InvalidMachOMapping;
+                        if (address < page or address % page != 0 or size > m.limit or address > @as(u64, 0x800000000000) - size) return error.InvalidMachOMapping;
                         const mapped = std.mem.alignForward(usize, @intCast(size), page);
                         const maximum = try integer(u32, image.bytes, off + 56);
                         try m.mapWithMaximum(address, mapped, .{ .read = prot & 1 != 0, .write = prot & 2 != 0, .execute = prot & 4 != 0 }, .{ .read = maximum & 1 != 0, .write = maximum & 2 != 0, .execute = maximum & 4 != 0 });

@@ -3,3 +3,4 @@ zig-out/
 artifacts/
 .DS_Store
 __pycache__/
+site/playground/

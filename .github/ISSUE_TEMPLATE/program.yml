@@ -1,0 +1,31 @@
+name: A program or image fails
+description: Something runs on Linux, Windows or macOS and stops under UNIVERSE.
+labels: [compatibility]
+body:
+  - type: input
+    id: program
+    attributes:
+      label: Program or image
+      description: An image name with its tag, or a link to the public download.
+      placeholder: python:3.13-alpine
+    validations: { required: true }
+  - type: textarea
+    id: command
+    attributes:
+      label: Exact command and output
+      description: Include the whole fault report. It names the missing instruction or system call.
+      render: text
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected output
+      description: What the same command prints on a real system.
+      render: text
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Version and host
+      description: The output of `universe --version`, and your macOS or Linux version.
+    validations: { required: true }

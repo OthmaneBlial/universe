@@ -246,7 +246,7 @@ pub const Linker = struct {
             if (lookup == 0 and name_rva == 0 and iat == 0) return;
             const dll = try module.string(l.allocator, m, name_rva);
             defer l.allocator.free(dll);
-            if (l.trace) try host.print(2, "Windows import DLL: {s}\n", .{dll});
+            if (l.trace) try host.print(host.diagnostics, "Windows import DLL: {s}\n", .{dll});
             const target = if (Builtin.find(dll) != null) null else try l.load(m, dll);
             if (target) |slot| l.modules.items[index].dependencies |= bit(slot);
             const table = if (lookup == 0) iat else lookup;

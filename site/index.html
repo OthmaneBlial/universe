@@ -1,739 +1,225 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>UNIVERSE — Give your CPU a passport</title>
-    <meta
-      name="description"
-      content="Linux, Windows and library-free macOS guest binaries visit an ARM64 Mac. UNIVERSE translates supported foreign machine code through its own Zig runtime."
-    />
-    <meta name="theme-color" content="#121914" />
-    <link rel="canonical" href="https://othmaneblial.github.io/universe/" />
-    <meta
-      property="og:title"
-      content="UNIVERSE — Give your CPU a passport."
-    />
-    <meta
-      property="og:description"
-      content="Foreign binaries. Real execution. One shared runtime written in Zig."
-    />
-    <meta property="og:type" content="website" />
-    <meta
-      property="og:url"
-      content="https://othmaneblial.github.io/universe/"
-    />
-    <meta
-      property="og:image"
-      content="https://othmaneblial.github.io/universe/assets/banner.svg?v=guest-visa"
-    />
-    <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
-    <link
-      rel="preload"
-      href="assets/fonts/display.ttf"
-      as="font"
-      type="font/ttf"
-      crossorigin
-    />
-    <link rel="stylesheet" href="styles.css" />
-    <script defer src="app.js"></script>
-  </head>
-  <body>
-    <a class="skip" href="#main">Skip to content</a>
-    <header class="site-nav">
-      <nav class="wrap nav-inner" aria-label="Main navigation">
-        <a class="brand" href="./" aria-label="UNIVERSE home"
-          ><img
-            src="assets/icon.svg"
-            alt=""
-            width="33"
-            height="33"
-          />UNIVERSE</a
-        >
-        <div class="nav-links">
-          <a class="desktop" href="#compatibility">Compatibility</a
-          ><a href="docs.html">Docs</a
-          ><a class="desktop" href="https://github.com/OthmaneBlial/universe"
-            >GitHub ↗</a
-          ><a
-            class="nav-cta"
-            href="https://github.com/OthmaneBlial/universe/releases/tag/v0.4.0"
-            >Release v0.4.0 <span aria-hidden="true">↗</span></a
-          >
-        </div>
-      </nav>
-    </header>
-    <main id="main">
-      <section class="hero wrap" aria-labelledby="hero-title">
-        <div class="hero-topline">
-          <span class="eyebrow">🛂 Guest passport control</span
-          ><span class="version">CURRENT MAIN · EXPERIMENTAL</span>
-        </div>
-        <span class="coordinate" aria-hidden="true"
-          >MISSION / CROSS THE ABI</span
-        >
-        <div class="hero-grid">
-          <div class="hero-copy reveal">
-            <h1 id="hero-title">
-              Give your<br />CPU a<br /><em>passport.</em>
-            </h1>
-            <p>
-              Linux, Windows and library-free macOS guests visit an ARM64 Mac.
-              UNIVERSE decodes their instructions and translates supported OS
-              calls itself.
-            </p>
-            <div class="hero-actions">
-              <a class="button" href="#launch"
-                >Launch a guest <span aria-hidden="true">↗</span></a
-              ><a
-                class="button secondary"
-                href="https://github.com/OthmaneBlial/universe"
-                >See how it works <span aria-hidden="true">↗</span></a
-              >
-            </div>
-            <div class="hero-note">
-              ⚡ Own loaders + CPU execution · optional ARM64 JIT · no QEMU,
-              Wine or Rosetta.
-            </div>
-          </div>
-          <figure class="hero-visual">
-            <span class="orbit-chip orbit-chip-top" aria-hidden="true">🛰️ GUEST INBOUND</span>
-            <img
-              class="hero-art"
-              src="assets/orbit.svg?v=guest-visa"
-              width="640"
-              height="640"
-              alt="Linux x86-64 and RISC-V, AArch64, Windows PE32+ and macOS Mach-O guests orbit the UNIVERSE runtime. Verified host: ARM64 macOS."
-            />
-            <img
-              class="passport-sticker"
-              src="assets/passport-stamp.svg"
-              width="260"
-              height="260"
-              alt=""
-              aria-hidden="true"
-            />
-            <span class="orbit-chip orbit-chip-bottom" aria-hidden="true">ELF64 → UIR → HOST</span>
-          </figure>
-        </div>
-        <div class="signal-strip" aria-label="Current verified capabilities">
-          <div class="signal">
-            <strong>3 guest CPUs</strong><span>x86-64 / RISC-V + F/D subset / AArch64</span>
-          </div>
-          <div class="signal">
-            <strong>3 guest formats</strong
-            ><span>ELF64 / PE32+ / MACH-O64 SUBSETS</span>
-          </div>
-          <div class="signal">
-            <strong>ARM64 JIT</strong><span>OPTIONAL · VERIFIED ON MACOS</span>
-          </div>
-          <div class="signal">
-            <strong>Open source</strong><span>APACHE-2.0 / BUILT IN ZIG</span>
-          </div>
-        </div>
-      </section>
-      <section class="section wrap" id="python" aria-labelledby="python-title">
-        <div class="section-heading">
-          <div>
-            <span class="eyebrow">🐧 Live recording / Unchanged Alpine Linux</span>
-            <h2 id="python-title">Linux userland.<br />Mac terminal.</h2>
-          </div>
-          <p>
-            Alpine Linux's own x86-64 shell, git, vim and Lua run unchanged on
-            an Apple M2, and so does CPython's REPL. Every instruction runs on
-            UNIVERSE's own CPU engine; no VM, QEMU or Rosetta.
-          </p>
-        </div>
-        <figure class="recording">
-          <img src="assets/alpine-shell.svg" width="734" height="378" loading="lazy"
-            alt="Recorded terminal: an Alpine Linux x86-64 shell under UNIVERSE reports Linux x86_64, runs git, vim and Lua, and lists /usr/bin" />
-          <figcaption>A real 40-second session recorded with <code>scripts/demo.py</code>; only idle waits are shortened.</figcaption>
-        </figure>
-        <figure class="recording">
-          <img src="assets/python-repl.svg" width="734" height="378" loading="lazy"
-            alt="Recorded terminal: unchanged x86-64 Linux CPython 3.13 under UNIVERSE reports x86_64 and linux, sums squares and queries SQLite" />
-          <figcaption>The official CPython 3.13 Linux build in its interactive REPL; a real 62-second session with the startup wait shortened.</figcaption>
-        </figure>
-      </section>
-      <section class="section wrap" id="demo" aria-labelledby="demo-title">
-        <div class="section-heading">
-          <div>
-            <span class="eyebrow">🪐 01 / A small interplanetary trip</span>
-            <h2 id="demo-title">Foreign code.<br />Real execution.</h2>
-          </div>
-          <p>
-            An ELF, PE or library-free Mach-O binary enters. UNIVERSE decodes its
-            instructions and translates its OS calls on an ARM64 Mac.
-          </p>
-        </div>
-        <div class="demo-layout">
-          <div class="demo-caption">
-            <h3>A different destination<br />for your machine code.</h3>
-            <p>
-              These are recorded outputs from real, source-built guests in our
-              local regression suite. Pick an example to see its command and
-              result.
-            </p>
-            <ol class="step-list">
-              <li><span>01</span>Load the binary</li>
-              <li><span>02</span>Decode into UIR</li>
-              <li><span>03</span>Execute the guest</li>
-            </ol>
-          </div>
-          <div class="terminal">
-            <div class="terminal-top">
-              <span class="lights" aria-hidden="true"
-                ><i></i><i></i><i></i></span
-              ><span>UNIVERSE / VERIFIED EXAMPLES</span
-              ><span aria-hidden="true">↗</span>
-            </div>
-            <div
-              class="demo-tabs"
-              role="tablist"
-              aria-label="Guest execution examples"
-            >
-              <button
-                role="tab"
-                id="tab-x86"
-                aria-controls="demo-panel"
-                aria-selected="true"
-                data-demo="x86"
-                tabindex="0"
-              >
-                Linux x86-64</button
-              ><button
-                role="tab"
-                id="tab-rv"
-                aria-controls="demo-panel"
-                aria-selected="false"
-                data-demo="rv"
-                tabindex="-1"
-              >
-                RISC-V</button
-              ><button
-                role="tab"
-                id="tab-rv-fp"
-                aria-controls="demo-panel"
-                aria-selected="false"
-                data-demo="rv-fp"
-                tabindex="-1"
-              >
-                RISC-V F/D subset</button
-              ><button
-                role="tab"
-                id="tab-arm"
-                aria-controls="demo-panel"
-                aria-selected="false"
-                data-demo="arm"
-                tabindex="-1"
-              >
-                AArch64</button
-              ><button
-                role="tab"
-                id="tab-win"
-                aria-controls="demo-panel"
-                aria-selected="false"
-                data-demo="win"
-                tabindex="-1"
-              >
-                Windows
-              </button>
-            </div>
-            <div
-              class="terminal-body"
-              id="demo-panel"
-              role="tabpanel"
-              aria-labelledby="tab-x86"
-              tabindex="0"
-            >
-              <pre><span class="comment"># host: Apple M2 · ARM64 macOS 26.6
-# guest: static Linux x86-64 ELF64
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UNIVERSE: run Linux containers and foreign binaries on a Mac</title>
+<meta name="description" content="Run Linux container images, Linux, Windows and RISC-V programs on a Mac with no VM, no Docker and no QEMU. One small open-source program written in Zig. Try it in your browser.">
+<meta name="theme-color" content="#ece8dc">
+<link rel="canonical" href="https://othmaneblial.github.io/universe/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Run Linux containers and foreign binaries on a Mac">
+<meta property="og:description" content="No VM, no Docker, no QEMU. UNIVERSE has its own loaders, CPU engine and OS layer, written in Zig. It also runs in your browser.">
+<meta property="og:url" content="https://othmaneblial.github.io/universe/">
+<meta property="og:image" content="https://othmaneblial.github.io/universe/assets/social.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="UNIVERSE drawn as a chip: Linux, Windows, macOS and container images go in, terminal, files and processes come out">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/display.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+<script defer src="app.js"></script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"UNIVERSE","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux","softwareVersion":"0.5.0","license":"https://www.apache.org/licenses/LICENSE-2.0","url":"https://othmaneblial.github.io/universe/","downloadUrl":"https://github.com/OthmaneBlial/universe/releases/latest","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="masthead">
+  <nav class="sheet" aria-label="Main">
+    <a class="brand" href="./"><img src="assets/icon.svg" alt="" width="28" height="28">UNIVERSE</a>
+    <div>
+      <a href="#playground">Playground</a>
+      <a href="#compare">Compare</a>
+      <a href="docs.html">Docs</a>
+      <a class="solid" href="https://github.com/OthmaneBlial/universe">Star on GitHub</a>
+    </div>
+  </nav>
+</header>
+<main id="main">
+<section class="hero sheet" aria-labelledby="title">
+  <div>
+    <h1 id="title">Run Linux containers and foreign binaries on a Mac.</h1>
+    <p class="lede">No VM, no Docker, no QEMU. UNIVERSE is one small program, written in Zig, that loads the binary, runs its machine code and answers its system calls itself.</p>
+    <div class="command"><code id="quick">curl -fsSL https://othmaneblial.github.io/universe/install.sh | sh</code><button data-copy="quick">Copy</button></div>
+    <div class="command"><code id="first">universe run alpine</code><button data-copy="first">Copy</button></div>
+    <p class="small">Version 0.5.0 for Apple silicon Macs and Linux. <a href="#install">Other ways to install</a>. It is experimental, and it is <a href="#limits">not a sandbox</a>.</p>
+  </div>
+  <figure class="pinout">
+    <div class="package">
+      <ol class="pins in">
+        <li><a href="#playground" data-pin="linux-x86_64">Linux x86-64</a></li>
+        <li><a href="#playground" data-pin="linux-aarch64">Linux ARM64</a></li>
+        <li><a href="#playground" data-pin="linux-riscv64">Linux RISC-V</a></li>
+        <li><a href="#playground" data-pin="windows-x86_64">Windows .exe</a></li>
+        <li><a href="#playground" data-pin="macos-aarch64">macOS ARM64</a></li>
+        <li><a href="#containers">OCI image</a></li>
+      </ol>
+      <div class="die" aria-hidden="true"><b>UNIVERSE</b><span>0.5.0</span><span>ZIG 0.16</span></div>
+      <ul class="pins out">
+        <li>terminal</li><li>files</li><li>processes</li><li>threads</li><li>signals</li><li>clock</li>
+      </ul>
+    </div>
+    <figcaption>Fig. 1. Pin configuration. Press an input pin to run that kind of program on this page.</figcaption>
+  </figure>
+</section>
 
-</span><span class="command" id="demo-command">$ ./zig-out/bin/universe artifacts/guests/x86_64/hello-asm</span>
-<span class="output" id="demo-output">Hello from x86-64 Linux!</span></pre>
-            </div>
-            <div class="terminal-footer">
-              <span>Recorded locally · not a browser emulator</span
-              ><button
-                class="copy"
-                id="copy-demo"
-                data-copy-text="./zig-out/bin/universe artifacts/guests/x86_64/hello-asm"
-              >
-                Copy command
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-      <section class="section wrap" id="apps" aria-labelledby="apps-title">
-        <div class="section-heading">
-          <div>
-            <span class="eyebrow">🌍 Fresh arrivals / Real downloaded apps</span>
-            <h2 id="apps-title">Internet binaries.<br />Mac destination.</h2>
-          </div>
-          <p>Official Linux and Windows x86-64 releases, unchanged. Node.js, Go, Python, JSON, text, file searches, BusyBox utilities, shell scripts, external pipelines and archive workflows
-            run on Apple M2 in both interpreter and JIT modes. Build current
-            main and <a href="docs.html#public-apps">download the verified apps ↗</a>.</p>
-        </div>
-        <div class="app-grid">
-          <article class="app-card">
-            <div class="app-heading"><span aria-hidden="true">🟩</span><span class="status">LINUX → ARM64 MAC</span></div>
-            <h3>Node.js <small>22.23 / Alpine</small></h3>
-            <p>V8 starts, compiles JavaScript to x86-64 machine code, and UNIVERSE runs that code: fs, crypto, zlib, BigInt, timers and promises. <a href="https://github.com/OthmaneBlial/universe/blob/main/docs/node-and-go.md">Run Node ↗</a></p>
-            <div class="code-block">
-              <div class="code-label"><span>NODE.JS / ALPINE SYSROOT</span><button class="copy" data-copy="app-node">Copy commands</button></div>
-              <pre id="app-node"><code>python3 scripts/alpine.py --node
-./zig-out/bin/universe --unlimited --allow-files \
-  --sysroot artifacts/alpine-x86_64/sysroot /usr/bin/node \
-  -e 'console.log(6 * 7, process.arch, process.platform)'</code></pre>
-              <div class="launch-meta">VERIFIED OUTPUT <strong>42 x64 linux</strong></div>
-            </div>
-          </article>
-          <article class="app-card">
-            <div class="app-heading"><span aria-hidden="true">🐹</span><span class="status">LINUX → ARM64 MAC</span></div>
-            <h3>fzf <small>0.74.5 / Go</small></h3>
-            <p>A static Go binary with its own runtime, garbage collector and OS threads. Its rankings match the native macOS build byte for byte.</p>
-            <div class="code-block">
-              <div class="code-label"><span>GO / OFFICIAL RELEASE</span><button class="copy" data-copy="app-fzf">Copy commands</button></div>
-              <pre id="app-fzf"><code>python3 scripts/public-apps.py
-printf 'apple\nbanana\nmango\n' |
-  ./zig-out/bin/universe artifacts/public-apps/fzf --filter an</code></pre>
-              <div class="launch-meta">VERIFIED OUTPUT <strong>mango · banana</strong></div>
-            </div>
-          </article>
-          <article class="app-card">
-            <div class="app-heading"><span aria-hidden="true">🐍</span><span class="status">LINUX → ARM64 MAC</span></div>
-            <h3>CPython <small>3.13.16 / musl</small></h3>
-            <p>The official python-build-standalone interpreter, unchanged: json, re, sqlite3, threads, Unicode files and <code>subprocess</code> pipelines into Alpine's BusyBox. <a href="https://github.com/OthmaneBlial/universe/blob/main/docs/python.md">Run Python ↗</a></p>
-            <div class="code-block">
-              <div class="code-label"><span>PYTHON / ALPINE SYSROOT</span><button class="copy" data-copy="app-python">Copy commands</button></div>
-              <pre id="app-python"><code>python3 scripts/python.py
-./zig-out/bin/universe --unlimited --allow-files \
-  --sysroot artifacts/python-x86_64/sysroot \
-  /opt/python/bin/python3 -c \
-  'import sys; print(sys.platform, 6*7)'</code></pre>
-              <div class="launch-meta">VERIFIED OUTPUT <strong>linux 42</strong></div>
-            </div>
-          </article>
-          <article class="app-card">
-            <div class="app-heading"><span aria-hidden="true">🌿</span><span class="status">LINUX → ARM64 MAC</span></div>
-            <h3>git <small>2.49.1 / Alpine</small></h3>
-            <p>Alpine's own package: init, add, commit, diff, log, branch and switch. Commit IDs match an independent SHA-1 oracle. <a href="https://github.com/OthmaneBlial/universe/blob/main/docs/git.md">Run git ↗</a></p>
-            <div class="code-block">
-              <div class="code-label"><span>GIT / ALPINE SYSROOT</span><button class="copy" data-copy="app-git">Copy commands</button></div>
-              <pre id="app-git"><code>python3 scripts/alpine.py
-mkdir -p artifacts/alpine-x86_64/sysroot/tmp/demo
-./zig-out/bin/universe --unlimited --allow-files \
-  --sysroot artifacts/alpine-x86_64/sysroot \
-  /usr/bin/git -C /tmp/demo init -b main</code></pre>
-              <div class="launch-meta">VERIFIED OUTPUT <strong>Initialized empty Git repository</strong></div>
-            </div>
-          </article>
-          <article class="app-card">
-            <div class="app-heading"><span aria-hidden="true">🛠️</span><span class="status">LINUX → ARM64 MAC</span></div>
-            <h3>GCC <small>14.2 / Alpine</small></h3>
-            <p>Linux's own compiler builds C on the Mac: gcc, cc1, as and ld run unchanged, and so does the program they produce. Both engines emit byte-identical executables. <a href="https://github.com/OthmaneBlial/universe/blob/main/docs/git.md#gcc-compile-on-the-mac-with-linuxs-own-compiler">Compile C ↗</a></p>
-            <div class="code-block">
-              <div class="code-label"><span>COMPILER / ALPINE SYSROOT</span><button class="copy" data-copy="app-gcc">Copy commands</button></div>
-              <pre id="app-gcc"><code>python3 scripts/alpine.py --gcc
-R=artifacts/alpine-x86_64/sysroot
-printf '#include &lt;stdio.h&gt;\nint main(void){puts("hi from gcc");}\n' &gt; $R/tmp/hi.c
-./zig-out/bin/universe --unlimited --allow-files --sysroot $R \
-  /usr/bin/gcc -O2 -o /tmp/hi /tmp/hi.c
-./zig-out/bin/universe --allow-files --sysroot $R /tmp/hi</code></pre>
-              <div class="launch-meta">VERIFIED OUTPUT <strong>hi from gcc</strong></div>
-            </div>
-          </article>
-          <article class="app-card">
-            <div class="app-heading"><span aria-hidden="true">🧩</span><span class="status">LINUX → ARM64 MAC</span></div>
-            <h3>jq <small>1.8.2</small></h3>
-            <p>Filter JSON, add decimal prices, sort Unicode names and read real files.</p>
-            <div class="code-block">
-              <div class="code-label"><span>JSON / STDIN</span><button class="copy" data-copy="app-jq">Copy command</button></div>
-              <pre id="app-jq"><code>printf '{"answer":42}\n' |
-  ./zig-out/bin/universe \
-  artifacts/public-apps/jq '.answer'</code></pre>
-              <div class="launch-meta">VERIFIED OUTPUT <strong>42</strong></div>
-            </div>
-          </article>
-          <article class="app-card">
-            <div class="app-heading"><span aria-hidden="true">🔎</span><span class="status">LINUX → ARM64 MAC</span></div>
-            <h3>ripgrep <small>15.2.0</small></h3>
-            <p>Search text with regexes, print line numbers and scan directories with two guest workers.</p>
-            <div class="code-block">
-              <div class="code-label"><span>TEXT / STDIN</span><button class="copy" data-copy="app-rg">Copy command</button></div>
-              <pre id="app-rg"><code>printf 'alpha\nbeta\ngamma\n' |
-  ./zig-out/bin/universe \
-  --allow-files \
-  artifacts/public-apps/rg --threads 1 \
-  --color never -n '^(alpha|gamma)'</code></pre>
-              <div class="launch-meta">VERIFIED OUTPUT <strong>1:alpha · 3:gamma</strong></div>
-            </div>
-          </article>
-          <article class="app-card">
-            <div class="app-heading"><span aria-hidden="true">📦</span><span class="status">LINUX → ARM64 MAC</span></div>
-            <h3>7-Zip <small>26.03</small></h3>
-            <p>Create ZIP and threaded 7z archives, extract folders, preserve timestamps and hash real files.</p>
-            <div class="code-block">
-              <div class="code-label"><span>ARCHIVE / FILES</span><button class="copy" data-copy="app-7zip">Copy command</button></div>
-              <pre id="app-7zip"><code>./zig-out/bin/universe \
-  --allow-files \
-  artifacts/public-apps/7zzs a \
-  -tzip -mmt=off -mx=1 \
-  artifacts/universe-docs.zip README.md</code></pre>
-              <div class="launch-meta">VERIFIED RESULT <strong>ZIP + threaded 7z round trips ✓</strong></div>
-            </div>
-          </article>
-          <article class="app-card">
-            <div class="app-heading"><span aria-hidden="true">🪟</span><span class="status">WINDOWS → ARM64 MAC</span></div>
-            <h3>7-Zip <small>26.03 / Windows</small></h3>
-            <p>Run the original Windows executable. ZIP/7z round trips, Unicode filenames and hashes work.</p>
-            <div class="code-block">
-              <div class="code-label"><span>WINDOWS EXE / FILES</span><button class="copy" data-copy="app-7zip-windows">Copy commands</button></div>
-              <pre id="app-7zip-windows"><code>python3 scripts/public-apps.py --windows
-./zig-out/bin/universe \
-  --allow-files \
-  artifacts/public-apps/7za.exe a \
-  -tzip -mmt=off -mx=1 \
-  artifacts/windows-docs.zip README.md</code></pre>
-              <div class="launch-meta">VERIFIED RESULT <strong>34 workflows across both engines ✓</strong></div>
-            </div>
-          </article>
-          <article class="app-card">
-            <div class="app-heading"><span aria-hidden="true">🔎</span><span class="status">LINUX → ARM64 MAC</span></div>
-            <h3>fd <small>10.5.0 / File finder</small></h3>
-            <p>Find files, directories and symlinks. Unicode names, ignore rules, exact paths and two-thread searches pass.</p>
-            <div class="code-block">
-              <div class="code-label"><span>FIND / REAL SOURCE FILES</span><button class="copy" data-copy="app-fd">Copy command</button></div>
-              <pre id="app-fd"><code>./zig-out/bin/universe --allow-files \
-  --max-instructions 30000000 --timeout-ms 30000 \
-  artifacts/public-apps/fd --threads 2 \
-  --color never --type f --extension c . examples</code></pre>
-              <div class="launch-meta">VERIFIED RESULT <strong>19 file-search workflows per engine ✓</strong></div>
-            </div>
-          </article>
-          <article class="app-card">
-            <div class="app-heading"><span aria-hidden="true">🧰</span><span class="status">LINUX → ARM64 MAC</span></div>
-            <h3>BusyBox <small>1.35.0 / Utility kit</small></h3>
-            <p>Format, filter, hash and copy real files. Run selected shell scripts, external pipelines, signal traps and background jobs. Internal null/zero devices and synthetic <code>/proc/mounts</code> do not expose host device or mount tables. <a href="docs.html#docs-devices">Try guest devices + a background job ↗</a></p>
-            <div class="code-block">
-              <div class="code-label"><span>UTILITIES / ORIGINAL BINARY</span><button class="copy" data-copy="app-busybox">Copy command</button></div>
-              <pre id="app-busybox"><code>./zig-out/bin/universe \
-  artifacts/public-apps/busybox \
-  printf '%s:%04d\n' hello 42</code></pre>
-              <div class="launch-meta">VERIFIED OUTPUT <strong>hello:0042</strong></div>
-            </div>
-          </article>
-          <article class="app-card">
-            <div class="app-heading"><span aria-hidden="true">🐧</span><span class="status">DYNAMIC LINUX → ARM64 MAC</span></div>
-            <h3>GNU Hello + coreutils <small>Debian / glibc 2.41</small></h3>
-            <p>Run unchanged apps with their original Linux libraries. Greetings, sorting, hashes, simple and long listings, and file metadata pass. <a href="docs.html#docs-glibc">Try dynamic Linux apps ↗</a></p>
-            <div class="code-block">
-              <div class="code-label"><span>DEBIAN APP / ORIGINAL LIBRARIES</span><button class="copy" data-copy="app-hello">Copy commands</button></div>
-              <pre id="app-hello"><code>python3 scripts/debian.py
-./zig-out/bin/universe --allow-files \
-  --sysroot artifacts/debian-hello-amd64/sysroot \
-  artifacts/debian-hello-amd64/sysroot/usr/bin/hello</code></pre>
-              <div class="launch-meta">VERIFIED OUTPUT <strong>Hello, world!</strong></div>
-            </div>
-          </article>
-        </div>
-        <p class="apps-note">SHA-256 pinned downloads · 589 checks pass: 350 static Linux (incl. Go) + 118 Debian/glibc + 10 CPython + 6 Node.js + 71 Alpine apps + 34 Windows across both engines · CLI scope.
-          Windows denied-access exits now run the app's own C++ cleanup and catch code.
-          Linux guest threads also extract the Windows release through UNIVERSE itself.
-          GUI apps and general app compatibility are future destinations.</p>
-      </section>
-      <section
-        class="section light-section"
-        id="compatibility"
-        aria-labelledby="compat-title"
-      >
-        <div class="wrap">
-          <div class="section-heading">
-            <div>
-              <span class="eyebrow">🧭 02 / The current flight manifest</span>
-              <h2 id="compat-title">Which worlds<br />can we reach?</h2>
-            </div>
-            <p>
-              Working examples, honest boundaries. Execution below is verified
-              on Apple M2 / macOS 26.6 ARM64.
-            </p>
-          </div>
-          <table class="compat-table">
-            <thead>
-              <tr>
-                <th scope="col">Guest</th>
-                <th scope="col">Format</th>
-                <th scope="col">Verified examples</th>
-                <th scope="col">Level</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>🌍 jq + ripgrep + 7-Zip + fd + BusyBox / x86-64</td>
-                <td>Static ELF64</td>
-                <td>Official Linux binaries: JSON/text processing, threaded file searches, Unicode/filter/ignore paths, ZIP/7z archives, hashing, BusyBox utilities/file copies, virtual identity, selected shell scripts, external commands and error exits</td>
-                <td><span class="status">CLI workflows</span></td>
-              </tr>
-              <tr>
-                <td>📦 7-Zip / Windows x86-64</td>
-                <td>PE32+</td>
-                <td>Official unchanged binary: 34 archive/hash/error workflows pass, including C++ cleanup and catch on denied access</td>
-                <td><span class="status">CLI workflows</span></td>
-              </tr>
-              <tr>
-                <td>🐧 Linux / x86-64</td>
-                <td>ELF64</td>
-                <td>Assembly, core C fixtures, PIE, static musl and pthread TLS/mutex/condition/join checks; MMX integer and SSSE3 forms, XMM bridges and floating conversions, bounded RCP/RSQRT, PUSHFW/PUSHFQ, byte-checked streaming stores and masks, POPCNT/BSWAP, SSE4.2 CRC32C/PCMPGTQ and selected SSE2–SSE4.1 suites</td>
-                <td><span class="status">Executed</span></td>
-              </tr>
-              <tr>
-                <td>🔗 musl / x86-64 + AArch64 + RISC-V LP64</td>
-                <td>Dynamic ELF64 / PIE</td>
-                <td>Optional DSO, constructor and single-thread TLS fixture</td>
-                <td><span class="status">Experimental</span></td>
-              </tr>
-              <tr>
-                <td>🐧 Linux / RISC-V</td>
-                <td>ELF64</td>
-                <td>Ten C fixtures in both integer variants, word/doubleword atomics and musl pthreads</td>
-                <td><span class="status">Executed</span></td>
-              </tr>
-              <tr>
-                <td>🐧 Linux / AArch64</td>
-                <td>ELF64</td>
-                <td>Integer/NEON fixtures, 8,448 TBL/TBX/MLA/MLS queries per engine matching native ARM64 bytes, checked LDAR/STLR and musl pthread pipe transfers</td>
-                <td><span class="status">Executed</span></td>
-              </tr>
-              <tr>
-                <td>🪟 Windows / x86-64</td>
-                <td>PE32+</td>
-                <td>Terminal input/control callbacks, shared file views, fixed/movable local memory, message diagnostics, current/temp directories, logical C drive, directory/link reparse metadata, file/stream enumeration, loaded module paths, UTF-8/UTF-16 conversion, virtual CPU/memory and disk-space queries, file mutations/metadata/times, calendar/local clocks, guest DLLs/TLS, OLEAUT32/USER32/ADVAPI32 subsets, legacy CRT and single-thread events/semaphores/waits/locks</td>
-                <td><span class="status">Executed</span></td>
-              </tr>
-              <tr>
-                <td>🧰 BusyBox / x86-64</td>
-                <td>Static ELF64</td>
-                <td>Selected text + file applets, including grep, sed and touch</td>
-                <td><span class="status">Applet subset</span></td>
-              </tr>
-              <tr>
-                <td>🗃️ SQLite / x86-64</td>
-                <td>Static ELF64</td>
-                <td>Persisted transactions, rollback, VACUUM, native reopen and lock contention</td>
-                <td><span class="status">Batch CLI subset</span></td>
-              </tr>
-              <tr>
-                <td>🍎 macOS / x86-64 + ARM64</td>
-                <td>Mach-O64</td>
-                <td>Five library-free console, argv/env, memory and file fixtures</td>
-                <td><span class="status">Executed</span></td>
-              </tr>
-            </tbody>
-          </table>
-          <div class="table-note">
-            <p>
-              Partial compatibility. No complete CPU ISA, arbitrary app
-              compatibility or full shell functionality is claimed. Linux host builds are
-              cross-compiled; execution there is unverified. This page follows
-              the v0.4.0 release and current main. File mutations
-              require <code>--allow-files</code>.
-            </p>
-            <a class="text-link" href="docs.html#compatibility"
-              >Read the exact boundaries ↗</a
-            >
-          </div>
-        </div>
-      </section>
-      <section class="section wrap" id="engine" aria-labelledby="engine-title">
-        <div class="engine-grid">
-          <div class="engine-text">
-            <span class="eyebrow">🧬 03 / Under the flight deck</span>
-            <h2 id="engine-title">
-              One shared<br />execution core.
-            </h2>
-            <p>
-              Architecture-specific decoders feed a small universal IR. Checked
-              guest memory, a Zig interpreter and a native ARM64 register-block
-              JIT do the execution.
-            </p>
-            <div class="pipeline" aria-label="Execution pipeline">
-              <div>
-                <b>LOAD</b><small>ELF + PE + Mach-O<br />Validated bytes</small>
-              </div>
-              <div>
-                <b>DECODE</b><small>3 guest CPUs<br />Explicit operands</small>
-              </div>
-              <div class="core">
-                <b>UIR</b><small>Typed operations<br />Shared execution</small>
-              </div>
-              <div>
-                <b>EXECUTE</b
-                ><small>Interpreter + JIT<br />ABI translation</small>
-              </div>
-            </div>
-            <p>
-              The JIT is optional. It accelerates our measured RISC-V workload
-              and slows down the measured x86 and AArch64 cases.
-            </p>
-            <a
-              class="text-link"
-              href="https://github.com/OthmaneBlial/universe/blob/main/benchmarks/results.md"
-              >See the actual measurements ↗</a
-            >
-          </div>
-          <div class="feature-lines">
-            <div>
-              <span aria-hidden="true">🎛️</span>
-              <div>
-                <h3>Follow every instruction</h3>
-                <p>
-                  Step, set a breakpoint, inspect registers, dump UIR and trace
-                  syscalls.
-                </p>
-              </div>
-            </div>
-            <div>
-              <span aria-hidden="true">🧬</span>
-              <div>
-                <h3>Built here, in Zig</h3>
-                <p>
-                  The loaders, decoders, guest memory, interpreter and JIT
-                  belong to UNIVERSE.
-                </p>
-              </div>
-            </div>
-            <div>
-              <span aria-hidden="true">🗂️</span>
-              <div>
-                <h3>Files stay opt-in</h3>
-                <p>
-                  Guest file access is denied by default. Tested Linux file
-                  mutations require <code>--allow-files</code>.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-      <section
-        class="section launch-section"
-        id="launch"
-        aria-labelledby="launch-title"
-      >
-        <div class="wrap launch-grid">
-          <div>
-            <span class="eyebrow">🚀 04 / Ready for liftoff</span>
-            <h2 id="launch-title">Your first<br />foreign guest.</h2>
-            <p>
-              Clone the project, build the runtime and compile the checked-in
-              guests. Then send a Linux x86-64 binary through UNIVERSE.
-            </p>
-            <a class="text-link" href="docs.html#quickstart"
-              >Open the launch manual ↗</a
-            >
-            <div class="launch-meta">
-              ZIG 0.16.0 + PYTHON 3<br />VERIFIED HOST / ARM64 MACOS 26.6<br />MACOS
-              ARM64 RELEASE BUNDLE AVAILABLE
-            </div>
-          </div>
-          <div class="code-block">
-            <div class="code-label">
-              <span>TERMINAL / QUICK START</span
-              ><button class="copy" data-copy="quickstart">
-                Copy commands
-              </button>
-            </div>
-            <pre
-              id="quickstart"
-            ><code>git clone https://github.com/OthmaneBlial/universe.git
-cd universe
-zig build -Doptimize=ReleaseSafe
-python3 scripts/fixtures.py
-./zig-out/bin/universe artifacts/guests/x86_64/hello-asm</code></pre>
-            <div class="launch-meta">
-              EXPECTED OUTPUT<br /><span style="color: var(--mint)"
-                >Hello from x86-64 Linux!</span
-              >
-            </div>
-          </div>
-        </div>
-      </section>
-      <section class="section wrap" aria-labelledby="future-title">
-        <div class="roadmap">
-          <div>
-            <span class="eyebrow">✨ 05 / A long way to explore</span>
-            <h2 id="future-title">The universe<br />is still expanding.</h2>
-            <p>
-              The core idea works. Broader application compatibility is the next
-              expedition: more instructions, richer OS behavior and real
-              programs driving each regression.
-            </p>
-            <div style="margin-top: 25px">
-              <a
-                class="text-link"
-                href="https://github.com/OthmaneBlial/universe/blob/main/docs/roadmap.md"
-                >Follow the roadmap ↗</a
-              >
-            </div>
-          </div>
-          <div class="roadmap-list">
-            <div class="roadmap-item">
-              <span>Broader CPU / SIMD coverage</span><small>NEXT</small>
-            </div>
-            <div class="roadmap-item">
-              <span>Broader dynamic guests + Linux processes</span
-              ><small>NEXT</small>
-            </div>
-            <div class="roadmap-item">
-              <span>Remaining Windows APIs / exception handling</span><small>EXPLORING</small>
-            </div>
-            <div class="roadmap-item">
-              <span>macOS dyld / shared-library coverage</span><small>EXPLORING</small>
-            </div>
-            <div class="roadmap-item">
-              <span>Performance + security review</span
-              ><small>CONTINUING</small>
-            </div>
-          </div>
-        </div>
-      </section>
-    </main>
-    <footer class="site-footer">
-      <div class="wrap footer-inner">
+<section id="playground" class="dark" aria-labelledby="play-title">
+  <div class="sheet">
+    <div class="split">
+      <h2 id="play-title">This page can run them too.</h2>
+      <p>The same engine, compiled to WebAssembly. Nothing here is a recording: the program below is real machine code for another system, and your browser is decoding it one instruction at a time. Your files stay on your computer.</p>
+    </div>
+    <div id="bench" class="bench">
+      <div class="picker" role="group" aria-label="Choose a program">
+        <button data-guest="linux-x86_64" aria-pressed="false">Linux x86-64</button>
+        <button data-guest="linux-aarch64" aria-pressed="false">Linux ARM64</button>
+        <button data-guest="linux-riscv64" aria-pressed="false">Linux RISC-V</button>
+        <button data-guest="windows-x86_64" aria-pressed="false">Windows .exe</button>
+        <button data-guest="macos-aarch64" aria-pressed="false">macOS ARM64</button>
+        <button data-guest="jq" aria-pressed="false">jq 1.8 for Linux</button>
+        <label class="drop"><input id="file" type="file">Open or drop your own</label>
+      </div>
+      <div class="controls">
+        <label>Command <input id="argv" autocomplete="off" autocapitalize="off" spellcheck="false" value="mandelbrot"></label>
+        <label>Standard input <textarea id="stdin" rows="1" spellcheck="false"></textarea></label>
+        <button id="run" class="go">Run</button>
+      </div>
+      <div class="panes">
         <div>
-          <a class="brand" href="./"
-            ><img
-              src="assets/icon.svg"
-              alt=""
-              width="33"
-              height="33"
-            />UNIVERSE</a
-          >
-          <p style="margin-top: 14px">
-            APACHE-2.0 · EXPERIMENTAL · NOT A SECURITY SANDBOX
-          </p>
+          <h3 id="screen-label">Output</h3>
+          <pre id="screen" tabindex="0" role="region" aria-labelledby="screen-label"></pre>
         </div>
-        <div class="footer-links">
-          <a href="docs.html">Documentation</a
-          ><a href="https://github.com/OthmaneBlial/universe">Source ↗</a
-          ><a href="https://github.com/OthmaneBlial/universe/issues"
-            >Issues ↗</a
-          >
+        <div>
+          <h3 id="trace-label">What the engine did</h3>
+          <div id="trace" tabindex="0" role="region" aria-labelledby="trace-label"></div>
         </div>
       </div>
-    </footer>
-    <div
-      id="copy-status"
-      role="status"
-      aria-live="polite"
-      style="
-        position: absolute;
-        clip-path: inset(50%);
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-      "
-    ></div>
-  </body>
+      <dl class="meter">
+        <div><dt>State</dt><dd id="state" role="status">ready</dd></div>
+        <div><dt>Instructions executed</dt><dd id="count">0</dd></div>
+        <div><dt>System calls</dt><dd id="calls">0</dd></div>
+        <div><dt>Time</dt><dd id="speed">0 ms</dd></div>
+      </dl>
+    </div>
+    <p class="small">The first 600 instructions are traced, then every system call. Static programs work best here: the page has no files, network or terminal to offer them. The picture comes from <a href="https://github.com/OthmaneBlial/universe/blob/main/examples/playground/mandelbrot.c">one C file compiled five ways</a>, and jq is the <a href="https://github.com/jqlang/jq">official MIT-licensed Linux release</a>.</p>
+  </div>
+</section>
+
+<section id="containers" class="sheet" aria-labelledby="containers-title">
+  <div class="split">
+    <h2 id="containers-title">Container images, straight from the registry.</h2>
+    <p>UNIVERSE pulls the image itself, checks every digest, unpacks the layers into <code>~/.universe</code> and starts the entrypoint with the image's own environment. There is no daemon to start and nothing stays running afterwards.</p>
+  </div>
+  <figure class="recording">
+    <video controls muted playsinline preload="none" poster="assets/images.png" width="1312" height="784" aria-label="Terminal recording: Alpine for x86-64 and RISC-V, Python, Node.js and Debian images on a Mac"><source src="assets/images.mp4" type="video/mp4"></video>
+    <figcaption>Fig. 2. A real session on an Apple M2, recorded with <a href="https://github.com/OthmaneBlial/universe/blob/main/scripts/demo.py">scripts/demo.py</a>. Only idle waits are shortened.</figcaption>
+  </figure>
+</section>
+
+<section class="sheet" aria-labelledby="uses-title">
+  <h2 id="uses-title">What people can use it for</h2>
+  <div class="uses">
+    <article>
+      <h3>Check another architecture</h3>
+      <p>See whether a script or tool behaves on RISC-V or x86-64 without setting up an emulator.</p>
+      <div class="command"><code id="use-riscv">universe run --platform linux/riscv64 alpine uname -m</code><button data-copy="use-riscv">Copy</button></div>
+      <p class="result">riscv64</p>
+    </article>
+    <article>
+      <h3>Run one Linux tool</h3>
+      <p>Use a command that only ships for Linux, on files you choose, then forget about it.</p>
+      <div class="command"><code id="use-python">universe run python:3.13-alpine python -c "import platform; print(platform.system())"</code><button data-copy="use-python">Copy</button></div>
+      <p class="result">Linux</p>
+    </article>
+    <article>
+      <h3>See what a binary asks for</h3>
+      <p>Trace every system call, or step through instructions, registers and memory in the debugger.</p>
+      <div class="command"><code id="use-trace">universe trace ./program</code><button data-copy="use-trace">Copy</button></div>
+      <p class="result">syscall write(1, …) = 25</p>
+    </article>
+    <article>
+      <h3>Learn how it all works</h3>
+      <p>Loaders, decoders for three CPUs, an interpreter, a JIT and an OS layer in one readable Zig codebase.</p>
+      <div class="command"><code id="use-ir">universe inspect --ir ./program</code><button data-copy="use-ir">Copy</button></div>
+      <p class="result">decoded instructions, one per line</p>
+    </article>
+  </div>
+  <figure class="recording">
+    <video controls muted playsinline preload="none" poster="assets/alpine-shell.png" width="1312" height="648" aria-label="Terminal recording: an Alpine Linux x86-64 shell on an ARM64 Mac runs git, vim and Lua"><source src="assets/alpine-shell.mp4" type="video/mp4"></video>
+    <figcaption>Fig. 3. Alpine's own x86-64 shell, git, vim and Lua, unchanged. <a href="docs.html#supported">More tested programs</a> include GCC, SQLite, Perl, Ruby, ripgrep and the Windows build of 7-Zip.</figcaption>
+  </figure>
+</section>
+
+<section class="sheet" aria-labelledby="speed-title">
+  <div class="split">
+    <h2 id="speed-title">Speed, as measured</h2>
+    <p>UNIVERSE translates machine code to ARM64 as it runs, and falls back to an interpreter for the rest. It is far slower than native code. These are times on an Apple M2, and <a href="https://github.com/OthmaneBlial/universe/blob/main/benchmarks/results.md">you can repeat them</a>.</p>
+  </div>
+  <div class="scroll" tabindex="0" role="region" aria-label="Benchmark table">
+  <table>
+    <thead><tr><th scope="col">Workload</th><th scope="col">Interpreter</th><th scope="col">JIT</th><th scope="col">Speedup</th></tr></thead>
+    <tbody>
+<!-- benchmarks -->
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="compare" class="sheet" aria-labelledby="compare-title">
+  <div class="split">
+    <h2 id="compare-title">Pick the right tool</h2>
+    <p>Several good projects solve nearby problems. If you need full speed, networking or a real Linux kernel, one of the others is a better choice today.</p>
+  </div>
+  <div class="scroll" tabindex="0" role="region" aria-label="Comparison table">
+  <table>
+    <thead><tr><th scope="col">Project</th><th scope="col">Runs</th><th scope="col">On</th><th scope="col">How</th><th scope="col">Pulls images</th><th scope="col">Choose it for</th></tr></thead>
+    <tbody>
+      <tr class="own"><th scope="row">UNIVERSE</th><td>Linux x86-64, ARM64 and RISC-V, Windows x86-64 console programs, small macOS programs</td><td>Apple silicon Macs, Linux, the browser</td><td>Its own CPU engine and OS layer</td><td>Yes</td><td>Trying foreign binaries and images with one small tool, and reading how it works</td></tr>
+      <tr><th scope="row"><a href="https://github.com/jart/blink">Blink</a></th><td>Linux x86-64</td><td>macOS, Linux, BSD, Cygwin</td><td>Its own CPU engine and OS layer</td><td>No</td><td>A tiny, mature way to run x86-64 Linux programs</td></tr>
+      <tr><th scope="row"><a href="https://github.com/momo5502/sogen">Sogen</a></th><td>Windows, Linux and macOS programs</td><td>Windows, Linux, macOS, phones, the browser</td><td>A choice of CPU backends, with real system DLLs</td><td>No</td><td>Analysing Windows programs, including graphical ones</td></tr>
+      <tr><th scope="row"><a href="https://github.com/ptitSeb/box64">box64</a></th><td>Linux x86-64</td><td>ARM64, RISC-V and LoongArch Linux</td><td>Its own JIT with the host's native libraries</td><td>No</td><td>Games and desktop programs on ARM Linux</td></tr>
+      <tr><th scope="row"><a href="https://github.com/apple/container">Apple container</a></th><td>Linux images</td><td>Apple silicon, macOS 26</td><td>A light Linux VM for each container</td><td>Yes</td><td>Real Linux containers with a kernel and isolation</td></tr>
+      <tr><th scope="row"><a href="https://github.com/tnayuki/dockless">dockless</a></th><td>Linux images</td><td>Apple silicon, macOS 26</td><td>Native ARM64 code, with system calls answered by macOS</td><td>Yes</td><td>Fast local containers with the Docker CLI and networking</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="small">From each project's README, December 2026. Corrections are welcome as <a href="https://github.com/OthmaneBlial/universe/issues">issues</a>.</p>
+</section>
+
+<section id="limits" class="limits" aria-labelledby="limits-title">
+  <div class="sheet">
+    <h2 id="limits-title">Absolute maximum ratings</h2>
+    <dl>
+      <div><dt>Not a sandbox</dt><dd>A guest has your user's permissions for the files it can reach. Do not run programs or images you would not trust on your Mac.</dd></div>
+      <div><dt>No networking</dt><dd>Programs that open sockets get an error. Servers and package managers inside an image will not work yet.</dd></div>
+      <div><dt>No windows</dt><dd>Console programs only. Windows support covers a tested part of the Win32 API, and macOS support covers small programs without system libraries.</dd></div>
+      <div><dt>Not every instruction</dt><dd>x86-64 is the most complete. Many ARM64 images stop on a missing vector instruction. A stop names the instruction, so it can be reported.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="install" class="sheet" aria-labelledby="install-title">
+  <h2 id="install-title">Ordering information</h2>
+  <div class="scroll" tabindex="0" role="region" aria-label="Install options">
+  <table class="order">
+    <thead><tr><th scope="col">Package</th><th scope="col">Command</th><th scope="col"><span class="hidden">Copy</span></th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Script</th><td><code id="get-script">curl -fsSL https://othmaneblial.github.io/universe/install.sh | sh</code></td><td><button data-copy="get-script">Copy</button></td></tr>
+      <tr><th scope="row">Homebrew</th><td><code id="get-brew">brew install othmaneblial/tap/universe</code></td><td><button data-copy="get-brew">Copy</button></td></tr>
+      <tr><th scope="row">Source, with Zig 0.16</th><td><code id="get-source">git clone https://github.com/OthmaneBlial/universe &amp;&amp; cd universe &amp;&amp; zig build -Doptimize=ReleaseSafe</code></td><td><button data-copy="get-source">Copy</button></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>The script checks the download against its published SHA-256 and installs one file. You can also <a href="https://github.com/OthmaneBlial/universe/releases/latest">download the macOS and Linux builds</a> yourself. The code is Apache-2.0 and has no dependencies.</p>
+  <p class="actions"><a class="solid" href="https://github.com/OthmaneBlial/universe">Star on GitHub</a><a class="outline" href="https://github.com/OthmaneBlial/universe/issues">Report a program that fails</a></p>
+</section>
+</main>
+<footer class="sheet">
+  <span>UNIVERSE, Apache-2.0</span>
+  <span><a href="docs.html">Docs</a><a href="https://github.com/OthmaneBlial/universe/blob/main/docs/compatibility.md">Compatibility</a><a href="https://github.com/OthmaneBlial/universe/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/OthmaneBlial/universe/blob/main/docs/security.md">Security</a></span>
+</footer>
+<p id="copy-status" class="hidden" role="status"></p>
+</body>
 </html>

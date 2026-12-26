@@ -99,7 +99,7 @@ pub const Mappings = struct {
         const protection = protect & ~@as(u32, 0x8000000); // SEC_COMMIT is the default.
         if (protection != 2 and protection != 4 and protection != 8 and protection != 0x20 and protection != 0x40 and protection != 0x80) return error.WindowsMappingUnsupported;
         if (size == 0) return error.WindowsMappingEmpty;
-        if (size > std.math.maxInt(i64) - Memory.page_size) return error.WindowsMappingParameter;
+        if (size > @as(u64, std.math.maxInt(i64)) - Memory.page_size) return error.WindowsMappingParameter;
         if (maps.handles.items.len >= 1024) return error.MemoryLimit;
         if (source) |file| {
             if (file.access & 1 == 0 or (writable(protection) and file.access & 2 == 0)) return error.WindowsMappingAccess;
@@ -178,9 +178,9 @@ pub const Mappings = struct {
     fn populate(backing: *Backing, allocator: std.mem.Allocator, offset: u64, size: usize) !void {
         const source = backing.source orelse return; // The sparse private paging file is zero-filled.
         var bytes: [Memory.page_size]u8 = undefined;
-        const first = offset / Memory.page_size;
-        const last = (offset + size - 1) / Memory.page_size;
-        for (first..last + 1) |page| if (!backing.loaded.contains(page)) {
+        var page = offset / Memory.page_size;
+        const end = (offset + size - 1) / Memory.page_size + 1;
+        while (page < end) : (page += 1) if (!backing.loaded.contains(page)) {
             try backing.loaded.ensureUnusedCapacity(allocator, 1);
             @memset(&bytes, 0);
             const position = page * Memory.page_size;

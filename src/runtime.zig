@@ -498,7 +498,7 @@ pub const Runtime = struct {
     // The pointer stays valid until the next decode; executing one instruction never decodes another.
     fn cachedDecode(r: *Runtime, pc: u64) !*const ir.Instruction {
         if (r.decoded.len == 0) r.decoded = try std.heap.page_allocator.alloc(Decoded, 32768);
-        const entry = &r.decoded[(pc ^ (pc >> 13)) & (r.decoded.len - 1)];
+        const entry = &r.decoded[@intCast((pc ^ (pc >> 13)) & (r.decoded.len - 1))];
         if (entry.epoch == r.decode_epoch and entry.pc == pc and entry.generation == r.memory.code_generation) return &entry.instruction;
         const instruction = try r.decode(pc);
         r.memory.markCode(pc, 16);
@@ -548,7 +548,7 @@ pub const Runtime = struct {
         }
         const i = try r.cachedDecode(r.state.pc);
         if (i.op == .syscall and r.state.architecture == .arm64 and i.src.imm != (if (r.macos != null) @as(u64, 128) else 0)) return error.UnsupportedSyscallTrap;
-        if (r.options.trace_instructions) try @import("format.zig").instruction(2, i.*);
+        if (r.options.trace_instructions) try @import("format.zig").instruction(host.diagnostics, i.*);
         if (try @import("interpreter.zig").executeRef(&r.state, &r.memory, i)) {
             if (r.windows != null) return error.UnsupportedWindowsSyscall;
             if (r.macos) |*mac| try mac.dispatch(&r.linux, &r.state, &r.memory) else try r.dispatchLinux();
@@ -584,21 +584,21 @@ pub const Runtime = struct {
         return r.exitCode().?;
     }
     pub fn fault(r: *Runtime, err: anyerror, path: []const u8) !void {
-        try host.print(2, "UNIVERSE FAULT: {s}\nBinary: {s}\nGuest architecture: {s}\nGuest PC: 0x{x:0>16}\nInstructions: {d}\n", .{ @errorName(err), path, @tagName(r.state.architecture), r.fault_pc, r.state.instructions });
-        if (r.memory.fault) |f| try host.print(2, "Invalid guest memory {s}: address=0x{x:0>16} size={d}\n", .{ @tagName(f.access), f.address, f.size });
-        if (err == error.UnsupportedSyscall) try host.print(2, "Linux syscall number: {d}\n", .{r.linux.last_number});
-        if (r.macos) |mac| if (err == error.UnsupportedMacOSSyscall or err == error.UnsupportedMacOSSyscallClass) try host.print(2, "Darwin syscall number: 0x{x}\n", .{mac.last_number});
-        try host.output(2, "Bytes:");
+        try host.print(host.diagnostics, "UNIVERSE FAULT: {s}\nBinary: {s}\nGuest architecture: {s}\nGuest PC: 0x{x:0>16}\nInstructions: {d}\n", .{ @errorName(err), path, @tagName(r.state.architecture), r.fault_pc, r.state.instructions });
+        if (r.memory.fault) |f| try host.print(host.diagnostics, "Invalid guest memory {s}: address=0x{x:0>16} size={d}\n", .{ @tagName(f.access), f.address, f.size });
+        if (err == error.UnsupportedSyscall) try host.print(host.diagnostics, "Linux syscall number: {d}\n", .{r.linux.last_number});
+        if (r.macos) |mac| if (err == error.UnsupportedMacOSSyscall or err == error.UnsupportedMacOSSyscallClass) try host.print(host.diagnostics, "Darwin syscall number: 0x{x}\n", .{mac.last_number});
+        try host.output(host.diagnostics, "Bytes:");
         for (0..15) |n| {
             const b = r.memory.readInt(r.fault_pc +% n, 8, .execute) catch break;
-            try host.print(2, " {x:0>2}", .{b});
+            try host.print(host.diagnostics, " {x:0>2}", .{b});
         }
-        try host.output(2, "\nUse: universe --trace-instructions --syscalls <binary>\n");
+        try host.output(host.diagnostics, "\nUse: universe --trace-instructions --syscalls <binary>\n");
     }
     pub fn stats(r: *Runtime) !void {
-        if (r.jit) |j| try host.print(2, "jit_blocks_compiled={d} jit_cache_hits={d} jit_code_bytes={d} jit_compile_ns={d}\n", .{ j.compiled, j.hits, j.used, j.compile_ns });
+        if (r.jit) |j| try host.print(host.diagnostics, "jit_blocks_compiled={d} jit_cache_hits={d} jit_code_bytes={d} jit_compile_ns={d}\n", .{ j.compiled, j.hits, j.used, j.compile_ns });
         const elapsed = (try host.nowNs()) - r.started;
-        try host.print(2, "instructions={d} syscalls={d} guest_memory_bytes={d} elapsed_ns={d}\n", .{ r.state.instructions, if (r.windows) |w| w.calls else if (r.macos) |mac| mac.calls else r.syscalls, if (r.memory_budget) |budget| budget.used else r.memory.used, elapsed });
+        try host.print(host.diagnostics, "instructions={d} syscalls={d} guest_memory_bytes={d} elapsed_ns={d}\n", .{ r.state.instructions, if (r.windows) |w| w.calls else if (r.macos) |mac| mac.calls else r.syscalls, if (r.memory_budget) |budget| budget.used else r.memory.used, elapsed });
     }
 };
 

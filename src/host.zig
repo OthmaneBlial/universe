@@ -1,5 +1,10 @@
 const std = @import("std");
 const builtin = @import("builtin");
+/// The browser build (src/wasm.zig) supplies the C functions this file needs; the page itself has no files or processes.
+pub const browser = builtin.cpu.arch == .wasm32;
+/// Traces and fault reports. The browser build keeps them apart from what the guest writes to stderr.
+pub const diagnostics: c_int = if (browser) 3 else 2;
+pub const timespec = if (browser) extern struct { sec: i64, nsec: isize } else std.posix.timespec;
 pub const Timestamp = struct { sec: i64, nsec: i64 };
 pub const CpuTimes = struct { user: u64 = 0, kernel: u64 = 0 };
 pub const DiskStat = struct { unit: u64, blocks: u64, free: u64, available: u64, block_size: u64 = 0, fragment_size: u64 = 0, files: u64 = 0, files_free: u64 = 0, identity: u64 = 0, kind: u64 = 0, name_max: u64 = 0, flags: u64 = 0x20 };
@@ -93,7 +98,7 @@ pub fn print(fd: c_int, comptime format: []const u8, args: anytype) !void {
 pub fn errno() c_int {
     return switch (@import("builtin").os.tag) {
         .macos => c.__error().*,
-        .linux => c.__errno_location().*,
+        .linux, .freestanding => c.__errno_location().*,
         else => @compileError("UNIVERSE requires macOS or Linux"),
     };
 }
@@ -163,10 +168,12 @@ pub fn nowNs() !u64 {
 }
 
 pub fn sleepNs(delay: u64) !void {
+    if (browser) return @import("wasm.zig").sleep(delay);
     const request = std.posix.timespec{ .sec = @intCast(delay / 1_000_000_000), .nsec = @intCast(delay % 1_000_000_000) };
     if (std.posix.system.nanosleep(&request, null) != 0 and errno() != c.EINTR) return error.HostClockFailed;
 }
 pub fn clock(which: enum { realtime, monotonic }) !Timestamp {
+    if (browser) return @import("wasm.zig").clock(which == .realtime);
     var ts: std.posix.timespec = undefined;
     const id = switch (which) {
         .realtime => std.posix.CLOCK.REALTIME,
@@ -214,6 +221,7 @@ pub fn setFileTimes(fd: c_int, creation: ?Timestamp, access: ?Timestamp, write: 
             for (&times, [_]?Timestamp{ access, write }) |*time, value| time.* = if (value) |stamp| .{ .sec = @intCast(stamp.sec), .nsec = @intCast(stamp.nsec) } else .{ .sec = 0, .nsec = c.UTIME_OMIT };
             break :blk c.futimens(fd, @ptrCast(&times));
         },
+        .freestanding => -1,
         else => @compileError("UNIVERSE requires macOS or Linux"),
     };
 }
@@ -223,14 +231,14 @@ pub fn lstat(path: [:0]const u8) !FileStat {
 }
 pub fn isRegular(mode: u32) bool {
     return switch (builtin.os.tag) {
-        .linux => mode & std.os.linux.S.IFMT == std.os.linux.S.IFREG,
+        .linux, .freestanding => mode & std.os.linux.S.IFMT == std.os.linux.S.IFREG,
         .macos => mode & std.c.S.IFMT == std.c.S.IFREG,
         else => @compileError("UNIVERSE requires macOS or Linux"),
     };
 }
 pub fn isDirectory(mode: u32) bool {
     return switch (builtin.os.tag) {
-        .linux => mode & std.os.linux.S.IFMT == std.os.linux.S.IFDIR,
+        .linux, .freestanding => mode & std.os.linux.S.IFMT == std.os.linux.S.IFDIR,
         .macos => mode & std.c.S.IFMT == std.c.S.IFDIR,
         else => @compileError("UNIVERSE requires macOS or Linux"),
     };
@@ -247,6 +255,7 @@ pub fn renameExclusive(old: [:0]const u8, new: [:0]const u8) c_int {
             c.__errno_location().* = @intCast(@intFromEnum(code));
             break :blk -1;
         },
+        .freestanding => -1,
         else => @compileError("UNIVERSE requires macOS or Linux"),
     };
 }
@@ -268,6 +277,7 @@ pub fn statFd(fd: c_int) !FileStat {
             if (std.c.fstat(fd, &info) != 0) return error.CannotReadBinary;
             break :blk fromDarwinStat(info);
         },
+        .freestanding => error.CannotReadBinary,
         else => @compileError("UNIVERSE requires macOS or Linux"),
     };
 }
@@ -277,6 +287,7 @@ pub fn openLink(path: [:0]const u8) c_int {
     const flags: c_int = switch (builtin.os.tag) {
         .macos => c.O_RDONLY | c.O_SYMLINK | c.O_CLOEXEC | c.O_NONBLOCK,
         .linux => @bitCast(std.os.linux.O{ .PATH = true, .NOFOLLOW = true, .CLOEXEC = true }),
+        .freestanding => return -1,
         else => @compileError("UNIVERSE requires macOS or Linux"),
     };
     return c.open(path.ptr, flags);
@@ -299,6 +310,7 @@ pub fn statAt(dirfd: c_int, path: [:0]const u8, nofollow: bool) !FileStat {
             if (std.c.fstatat(dirfd, path.ptr, &info, if (nofollow) std.c.AT.SYMLINK_NOFOLLOW else 0) != 0) return error.CannotReadBinary;
             break :blk fromDarwinStat(info);
         },
+        .freestanding => error.CannotReadBinary,
         else => @compileError("UNIVERSE requires macOS or Linux"),
     };
 }
@@ -353,6 +365,7 @@ fn fromDarwinStat(s: std.c.Stat) FileStat {
 }
 
 pub fn random(bytes: []u8) !void {
+    if (browser) return @import("wasm.zig").random(bytes);
     const fd = c.open("/dev/urandom", c.O_RDONLY | c.O_CLOEXEC);
     if (fd < 0) return error.HostEntropyFailed;
     defer _ = c.close(fd);

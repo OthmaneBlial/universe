@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- Source of site/assets/social.png (1280x640):
+     chrome --headless --hide-scrollbars --window-size=1280,640 --screenshot=site/assets/social.png docs/assets/social.html -->
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../site/styles.css">
+<style>
+body { width: 1280px; height: 640px; overflow: hidden; display: grid; grid-template-columns: 610px 600px; gap: 16px; padding: 0 0 0 56px; align-items: center; border-top: 14px solid var(--ink); }
+h1 { font-size: 86px; }
+p { font-size: 29px; line-height: 1.35; margin: 28px 0 0; }
+.package { grid-template-columns: 1fr 190px 1fr; }
+.pins li { font-size: 23px; height: 54px; }
+.pins li::after { font-size: 16px; width: 36px; height: 27px; line-height: 27px; }
+.pins.in li { gap: 12px; }
+.die b { font-size: 38px; }
+.die { font-size: 17px; }
+</style>
+<div><h1>Run Linux containers and foreign binaries on a Mac.</h1><p>No VM, no Docker, no QEMU.<br>Written in Zig. Try it in your browser.</p></div>
+<div class="package">
+<ol class="pins in"><li>Linux x86-64<li>Linux ARM64<li>Linux RISC-V<li>Windows .exe<li>macOS ARM64<li>OCI image</ol>
+<div class="die"><b>UNIVERSE</b><span>0.5.0</span><span>ZIG 0.16</span></div>
+<ul class="pins out"><li>terminal<li>files<li>processes<li>threads<li>signals<li>clock</ul>
+</div>

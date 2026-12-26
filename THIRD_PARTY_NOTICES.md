@@ -16,6 +16,14 @@ and IBM Plex Mono by IBM, distributed under the SIL Open Font License 1.1.
 The font files and their license notices are included in
 [site/assets/fonts](site/assets/fonts).
 
+## Website playground
+
+The website's playground serves an unchanged copy of the Linux x86-64
+[jq 1.8.2](https://github.com/jqlang/jq) executable, copyright Stephen Dolan and
+contributors, under the MIT License. jq includes decNumber (ICU license), its
+`strtod` implementation by David M. Gay and Oniguruma (BSD license); the complete
+texts are in jq's [COPYING](https://github.com/jqlang/jq/blob/jq-1.8.2/COPYING).
+
 ## Zig standard library
 
 The MIT License (Expat)

@@ -9,6 +9,8 @@ import tarfile
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+# The archive keeps every version; the regular mirrors drop one as soon as it is replaced.
+SNAPSHOT = 'https://snapshot.debian.org/archive/debian/20261001T000000Z/'
 PACKAGES = {
     'libc6': ('pool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb',
               '967aa62605721081c3eb2a17650611a792aa802d76a6511d1840242623d204c9'),
@@ -56,7 +58,7 @@ for name in PACKAGES:
     if archive.exists():
         data = archive.read_bytes()
     else:
-        with urllib.request.urlopen('https://deb.debian.org/debian/' + package, timeout=60) as response:
+        with urllib.request.urlopen(SNAPSHOT + package, timeout=60) as response:
             data = response.read()
     if hashlib.sha256(data).hexdigest() != expected:
         raise RuntimeError(f'Debian SHA-256 mismatch: {name}')

@@ -805,7 +805,7 @@ pub const Windows = struct {
                 },
                 .startup, .load => {},
             }
-            if (w.trace) if (operation.api) |api| try host.print(2, "{s}!{s} = 0x{x}\n", .{ @tagName(apiLibrary(api)), @tagName(api), s.get(0) });
+            if (w.trace) if (operation.api) |api| try host.print(host.diagnostics, "{s}!{s} = 0x{x}\n", .{ @tagName(apiLibrary(api)), @tagName(api), s.get(0) });
             return;
         }
         const attach = callback.operation.kind == .startup or callback.operation.kind == .load;
@@ -847,7 +847,7 @@ pub const Windows = struct {
                 s.set(8, @intFromBool(attach and callback.operation.kind == .startup and !is_tls));
                 s.set(9, 0);
                 s.pc = routine;
-                if (w.trace) try host.print(2, "{s}_PROCESS_{s}: {s} base=0x{x} routine=0x{x}\n", .{ if (is_tls) @as([]const u8, "TLS") else "DLL", if (attach) @as([]const u8, "ATTACH") else "DETACH", module.name, module.base, routine });
+                if (w.trace) try host.print(host.diagnostics, "{s}_PROCESS_{s}: {s} base=0x{x} routine=0x{x}\n", .{ if (is_tls) @as([]const u8, "TLS") else "DLL", if (attach) @as([]const u8, "ATTACH") else "DETACH", module.name, module.base, routine });
             } else {
                 callback.index += 1;
                 callback.sub_index = 0;
@@ -870,7 +870,7 @@ pub const Windows = struct {
         if (operation.kind == .startup or operation.kind == .load) {
             if (!was_tls and !pass) {
                 if (operation.kind == .startup) {
-                    try host.print(2, "Windows DLL initialization failed: {s}\n", .{module.name});
+                    try host.print(host.diagnostics, "Windows DLL initialization failed: {s}\n", .{module.name});
                     return error.WindowsDLLInitializationFailed;
                 }
                 w.callback = null;
@@ -908,7 +908,7 @@ pub const Windows = struct {
         try m.writeInt(w.teb_address + last_error_offset, 32, w.last_error);
         s.set(0, result);
         w.calls += 1;
-        if (w.trace and w.pending == null) try host.print(2, "{s}!{s} = 0x{x}\n", .{ @tagName(apiLibrary(api)), @tagName(api), result });
+        if (w.trace and w.pending == null) try host.print(host.diagnostics, "{s}!{s} = 0x{x}\n", .{ @tagName(apiLibrary(api)), @tagName(api), result });
         if (w.exit_code == null) {
             const target = try m.readInt(s.get(4), 64, .read);
             s.set(4, s.get(4) +% 8);
@@ -2687,7 +2687,7 @@ pub const Windows = struct {
                 }
                 return 0;
             },
-            .strlen => return crtLength(m, a, false),
+            .strlen => return try crtLength(m, a, false),
             .strcmp, .wcscmp => return crtCompare(m, a, b, api == .wcscmp),
             .wcsstr => {
                 const needle_length = try crtLength(m, b, true);

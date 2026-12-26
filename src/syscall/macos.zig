@@ -46,7 +46,7 @@ pub const MacOS = struct {
         s.set(0, result);
         if (s.architecture == .arm64 or !failed) s.set(if (s.architecture == .arm64) 1 else 2, 0);
         mac.calls += 1;
-        if (mac.trace) try host.print(2, "Darwin syscall {s} = {d} carry={d}\n", .{ @tagName(op), result, @intFromBool(failed) });
+        if (mac.trace) try host.print(host.diagnostics, "Darwin syscall {s} = {d} carry={d}\n", .{ @tagName(op), result, @intFromBool(failed) });
     }
 };
 fn zeroMapping(backend: *posix.Linux, op: posix.Operation, args: [6]u64) u64 {

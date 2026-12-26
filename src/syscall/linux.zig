@@ -752,7 +752,7 @@ pub const Linux = struct {
         // Retry the same trap after readiness; preserve the syscall number and every argument.
         s.pc -= if (s.architecture == .x86_64) @as(u64, 2) else 4;
         l.calls += 1;
-        if (l.trace) try host.print(2, "syscall[{d}] {s}: waiting\n", .{ l.threads.id(), @tagName(op) });
+        if (l.trace) try host.print(host.diagnostics, "syscall[{d}] {s}: waiting\n", .{ l.threads.id(), @tagName(op) });
     }
     pub fn complete(l: *Linux, s: *State, m: *Memory, op: Operation, args: [6]u64, result: u64) !void {
         s.set(if (s.architecture == .riscv64) 10 else 0, result);
@@ -777,7 +777,7 @@ pub const Linux = struct {
         // Multi-threaded guests tag each line with the calling thread's ID.
         var tag: [16]u8 = undefined;
         const thread = if (l.threads.records.items.len > 1) try std.fmt.bufPrint(&tag, "[{d}]", .{l.threads.id()}) else "";
-        try host.print(2, "syscall{s} {s}({x}, {x}, {x}, {x}, {x}, {x}){s}{s}{s} = {d}\n", .{ thread, @tagName(op), args[0], args[1], args[2], args[3], args[4], args[5], if (path.len != 0) " \"" else "", path, if (path.len != 0) "\"" else "", @as(i64, @bitCast(result)) });
+        try host.print(host.diagnostics, "syscall{s} {s}({x}, {x}, {x}, {x}, {x}, {x}){s}{s}{s} = {d}\n", .{ thread, @tagName(op), args[0], args[1], args[2], args[3], args[4], args[5], if (path.len != 0) " \"" else "", path, if (path.len != 0) "\"" else "", @as(i64, @bitCast(result)) });
     }
     pub fn dispatch(l: *Linux, s: *State, m: *Memory) !void {
         const nr = if (s.architecture == .x86_64) s.get(0) else if (s.architecture == .riscv64) s.get(17) else s.get(8);
@@ -1551,7 +1551,7 @@ pub const Linux = struct {
                 var buffers: std.ArrayList(u8) = .empty;
                 defer buffers.deinit(l.allocator);
                 var entries: [1024]struct { address: u64, size: usize } = undefined;
-                for (0..a[2]) |n| {
+                for (0..@as(usize, @intCast(a[2]))) |n| {
                     const addr = try m.readInt(a[1] + n * 16, 64, .read);
                     const size = try m.readInt(a[1] + n * 16 + 8, 64, .read);
                     if (size > 1024 * 1024 - total) return negative(22);
@@ -1912,7 +1912,7 @@ pub const Linux = struct {
             },
             .utimensat => {
                 if (a[3] & ~@as(u64, 0x100) != 0) return negative(22);
-                var guest_times: [2]std.posix.timespec = undefined;
+                var guest_times: [2]host.timespec = undefined;
                 if (a[2] != 0) {
                     try m.check(a[2], 32, .read);
                     for (&guest_times, 0..) |*ts, index| {
@@ -1985,7 +1985,7 @@ pub const Linux = struct {
                 const anonymous = a[3] & 0x20 != 0;
                 const fixed = a[3] & (0x10 | 0x100000) != 0;
                 const noreplace = a[3] & 0x100000 != 0;
-                if (fixed and (a[0] < l.page_size or a[0] % l.page_size != 0 or a[0] > 0x800000000000 - size)) return negative(22);
+                if (fixed and (a[0] < l.page_size or a[0] % l.page_size != 0 or a[0] > @as(u64, 0x800000000000) - size)) return negative(22);
                 if (noreplace and !m.available(a[0], size)) return negative(17);
                 var contents: ?[]u8 = null;
                 defer if (contents) |bytes| l.allocator.free(bytes);
@@ -1993,7 +1993,7 @@ pub const Linux = struct {
                 if (!anonymous) {
                     const fd = l.descriptor(a[4]) orelse return negative(9);
                     if (l.open_flags[@intCast(a[4])] & 3 == 1) return negative(13);
-                    if (a[5] > std.math.maxInt(i64) - size) return negative(75);
+                    if (a[5] > @as(u64, std.math.maxInt(i64)) - size) return negative(75);
                     if (l.devices[@intCast(a[4])]) |device| {
                         if (device.kind != .zero) return negative(19);
                     } else {

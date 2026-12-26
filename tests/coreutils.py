@@ -53,7 +53,7 @@ with tempfile.TemporaryDirectory(prefix='checks-', dir=SYSROOT) as temporary:
             value = subprocess.run(command, input=input, capture_output=True, timeout=30)
             assert (value.returncode, value.stdout) == (code, output), (mode, name, args, value)
             assert error in value.stderr if error else not value.stderr, (mode, name, args, value.stderr)
-            assert b'UNIVERSE FAULT' not in value.stderr and not value.stderr.startswith(b'UNIVERSE:'), value.stderr
+            assert b'UNIVERSE FAULT' not in value.stderr and not value.stderr.lower().startswith(b'universe:'), value.stderr
             checks += 1
 
         run('printf', ['%s:%04d\n', 'hello', '42'], output=b'hello:0042\n')
@@ -115,6 +115,6 @@ with tempfile.TemporaryDirectory(prefix='checks-', dir=SYSROOT) as temporary:
             output=f'{volume.f_frsize} {volume.f_namemax}\n'.encode())
         denied = subprocess.run([str(RUNTIME), *mode, '--sysroot', str(SYSROOT),
                                  str(SYSROOT / 'usr/bin/cat')], capture_output=True, timeout=20)
-        assert denied.returncode == 125 and not denied.stdout and denied.stderr == b'UNIVERSE: FileAccessDenied\n', denied
+        assert denied.returncode == 125 and not denied.stdout and b'(FileAccessDenied)' in denied.stderr, denied
         checks += 1
 print(f'Debian coreutils: {checks}/{checks} unchanged application checks passed; bytes, files, sorting, counting, base64, sleeps, SHA-256, listings, metadata and denial')

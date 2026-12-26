@@ -41,7 +41,7 @@ for mode in modes:
         if output is not None:
             assert value.stdout == output, (mode, arguments, value.stdout, output)
         assert error in value.stderr if error else not value.stderr, (mode, arguments, value.stderr)
-        assert b'UNIVERSE FAULT' not in value.stderr and not value.stderr.startswith(b'UNIVERSE:'), value.stderr
+        assert b'UNIVERSE FAULT' not in value.stderr and not value.stderr.lower().startswith(b'universe:'), value.stderr
         checks += 1
         return value
 
@@ -63,6 +63,6 @@ for mode in modes:
         error=b'conversion to a multibyte string failed: Invalid or incomplete multibyte or wide character\n')
     denied = subprocess.run([str(RUNTIME), *mode, '--sysroot', str(SYSROOT), str(GUEST)],
                             capture_output=True, timeout=20)
-    assert denied.returncode == 125 and not denied.stdout and denied.stderr == b'UNIVERSE: FileAccessDenied\n', denied
+    assert denied.returncode == 125 and not denied.stdout and b'(FileAccessDenied)' in denied.stderr, denied
     checks += 1
 print(f'Debian Hello/glibc: {checks}/{checks} unchanged application/profile checks passed; loader, TLS, greetings, help, package version/error behavior and default file denial')

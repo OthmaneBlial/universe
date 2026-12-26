@@ -333,6 +333,19 @@ pub fn decode(m: *Memory, pc: u64) !ir.Instruction {
                 i.dst = .none;
             }
         },
+        0xf5, 0xf8, 0xf9 => {
+            i.op = .carry; // CMC, CLC and STC.
+            i.src = ir.imm(if (op == 0xf5) 2 else op & 1);
+        },
+        0x9e, 0x9f => i.op = if (op == 0x9e) .store_flags else .load_flags, // SAHF and LAHF.
+        0xa0...0xa3 => {
+            i.op = .mov;
+            i.width = if (op & 1 == 0) 8 else w;
+            // The only instruction with a full 64-bit absolute address.
+            const memory = ir.Operand{ .mem = .{ .displacement = @bitCast(try c.number(if (c.address32) 32 else 64)), .segment = c.segment } };
+            i.dst = if (op < 0xa2) ir.reg(0) else memory;
+            i.src = if (op < 0xa2) memory else ir.reg(0);
+        },
         0xfc, 0xfd => {
             i.op = .direction;
             i.src = ir.imm(op & 1);
@@ -448,7 +461,7 @@ fn decodeExtended(c: *Cursor, i: *ir.Instruction, w: u7, repeat: u8) !void {
         },
         0x38 => try decodeExtended38(c, i, repeat),
         0x3a => try decodeExtended3A(c, i, repeat),
-        0x18 => {
+        0x0d, 0x18 => {
             const o = try c.operands(64);
             if (o.rm != .mem or o.group > 3) return error.UnsupportedInstruction;
             // Cache prefetch hints do not read guest data or fault on their target.
@@ -3365,5 +3378,42 @@ test "RCL and RCR rotate through carry with Linux width rules and CF/OF-only fla
         try std.testing.expectEqual(value, s.get(3) & mask);
         try std.testing.expectEqual(carry, s.flags.carry);
         try std.testing.expect(s.flags.zero); // Rotates leave ZF/SF/PF untouched.
+    }
+}
+
+test "absolute 64-bit moves, LAHF, SAHF and carry instructions" {
+    const execute = @import("../interpreter.zig").execute;
+    var m = Memory.init(std.testing.allocator);
+    defer m.deinit();
+    try m.map(0x1000, 4096, .{ .read = true, .write = true, .execute = true });
+    try m.map(0x123456789000, 4096, .{ .read = true, .write = true });
+    try m.writeInt(0x123456789010, 64, 0x1122334455667788);
+    var s = @import("state.zig").State{ .architecture = .x86_64, .pc = 0x1000 };
+    for ([_]struct { bytes: []const u8, before: u64, after: u64, memory: u64 = 0x1122334455667788 }{
+        .{ .bytes = &.{ 0x48, 0xa1, 0x10, 0x90, 0x78, 0x56, 0x34, 0x12, 0, 0 }, .before = 0, .after = 0x1122334455667788 },
+        .{ .bytes = &.{ 0xa1, 0x10, 0x90, 0x78, 0x56, 0x34, 0x12, 0, 0 }, .before = std.math.maxInt(u64), .after = 0x55667788 },
+        .{ .bytes = &.{ 0xa0, 0x10, 0x90, 0x78, 0x56, 0x34, 0x12, 0, 0 }, .before = 0xff00, .after = 0xff88 },
+        .{ .bytes = &.{ 0x66, 0xa3, 0x10, 0x90, 0x78, 0x56, 0x34, 0x12, 0, 0 }, .before = 0xaaaabbbb, .after = 0xaaaabbbb, .memory = 0x112233445566bbbb },
+        .{ .bytes = &.{ 0x9f, 0x90 }, .before = 0, .after = 0x9300 }, // Carry, auxiliary and sign, plus the fixed bit.
+    }) |case| {
+        try m.writeInt(0x123456789010, 64, 0x1122334455667788);
+        try m.write(0x1000, case.bytes);
+        s.flags = .{ .carry = true, .auxiliary = true, .sign = true, .overflow = true };
+        s.set(0, case.before);
+        s.pc = 0x1000;
+        const i = try decode(&m, 0x1000);
+        if (case.bytes[0] != 0x9f) try std.testing.expectEqual(0x1000 + case.bytes.len, i.next);
+        _ = try execute(&s, &m, i);
+        try std.testing.expectEqual(case.after, s.get(0));
+        try std.testing.expectEqual(case.memory, try m.readInt(0x123456789010, 64, .read));
+    }
+    s.flags = .{ .overflow = true };
+    s.set(0, 0xd500);
+    for ([_]struct { byte: u8, carry: bool }{ .{ .byte = 0x9e, .carry = true }, .{ .byte = 0xf8, .carry = false }, .{ .byte = 0xf5, .carry = true }, .{ .byte = 0xf5, .carry = false }, .{ .byte = 0xf9, .carry = true } }) |case| {
+        try m.write(0x1000, &.{case.byte});
+        s.pc = 0x1000;
+        _ = try execute(&s, &m, try decode(&m, 0x1000));
+        try std.testing.expectEqual(case.carry, s.flags.carry);
+        try std.testing.expect(s.flags.zero and s.flags.sign and s.flags.parity and s.flags.auxiliary and s.flags.overflow);
     }
 }

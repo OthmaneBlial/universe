@@ -1,17 +1,20 @@
 const std = @import("std");
 const host = @import("host.zig");
-const signals = [_]std.c.SIG{ .INT, .QUIT };
+// A web page has no Ctrl+C or Ctrl+\ signals to forward.
+const Signal = if (host.browser) enum { INT, QUIT } else std.c.SIG;
+const Action = if (host.browser) void else std.c.Sigaction;
+const signals = [_]Signal{ .INT, .QUIT };
 var owner = std.atomic.Value(bool).init(false);
 var pending = std.atomic.Value(u32).init(0);
 var ignore_int = std.atomic.Value(bool).init(false);
-fn receive(signal: std.c.SIG) callconv(.c) void {
+fn receive(signal: Signal) callconv(.c) void {
     if (signal == .INT and ignore_int.load(.acquire)) return;
     // Only lock-free atomic work in the native handler; guest code runs at runtime checkpoints.
     _ = pending.fetchOr(if (signal == .INT) 1 else 2, .monotonic);
 }
 pub const Console = struct {
     active: bool = false,
-    saved_signals: [2]std.c.Sigaction = undefined,
+    saved_signals: [2]Action = undefined,
     input_fd: c_int = -1,
     saved_input: host.c.struct_termios = undefined,
     pub fn start(console: *Console) !void {
@@ -21,11 +24,13 @@ pub const Console = struct {
         errdefer owner.store(false, .release);
         pending.store(0, .release);
         ignore_int.store(false, .release);
-        const action = std.c.Sigaction{ .handler = .{ .handler = receive }, .mask = std.posix.sigemptyset(), .flags = 0 };
-        for (signals, 0..) |signal, index| {
-            if (std.c.sigaction(signal, &action, &console.saved_signals[index]) != 0) {
-                for (signals[0..index], console.saved_signals[0..index]) |old_signal, *old| _ = std.c.sigaction(old_signal, old, null);
-                return error.HostConsoleSignalsFailed;
+        if (!host.browser) {
+            const action = std.c.Sigaction{ .handler = .{ .handler = receive }, .mask = std.posix.sigemptyset(), .flags = 0 };
+            for (signals, 0..) |signal, index| {
+                if (std.c.sigaction(signal, &action, &console.saved_signals[index]) != 0) {
+                    for (signals[0..index], console.saved_signals[0..index]) |old_signal, *old| _ = std.c.sigaction(old_signal, old, null);
+                    return error.HostConsoleSignalsFailed;
+                }
             }
         }
         console.active = true;
@@ -36,7 +41,9 @@ pub const Console = struct {
             _ = host.c.close(console.input_fd);
         }
         if (console.active) {
-            for (signals, &console.saved_signals) |signal, *old| _ = std.c.sigaction(signal, old, null);
+            if (!host.browser) {
+                for (signals, &console.saved_signals) |signal, *old| _ = std.c.sigaction(signal, old, null);
+            }
             pending.store(0, .release);
             ignore_int.store(false, .release);
             owner.store(false, .release);
