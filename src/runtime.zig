@@ -152,6 +152,10 @@ pub const Runtime = struct {
         child.state.set(if (r.state.architecture == .riscv64) 10 else 0, 0);
         if (r.linux.fork_stack != 0) child.state.set(child.state.stackRegister(), r.linux.fork_stack);
         r.linux.fork_stack = 0;
+        child.linux.threads.initial.clear_tid = r.linux.fork_clear_tid;
+        r.linux.fork_clear_tid = 0;
+        if (r.linux.fork_set_tid != 0) try child.memory.writeInt(r.linux.fork_set_tid, 32, r.next_task_id);
+        r.linux.fork_set_tid = 0;
         child.state.exclusive = null;
         if (r.processes.items.len == 0) {
             r.processes.appendAssumeCapacity(null);
@@ -391,8 +395,7 @@ pub const Runtime = struct {
             return true;
         }
         // Every guest process/thread is blocked; keep checking the shared execution deadline.
-        const delay = host.c.struct_timespec{ .tv_sec = 0, .tv_nsec = 1_000_000 };
-        if (host.c.nanosleep(&delay, null) != 0 and host.errno() != host.c.EINTR) return error.HostClockFailed;
+        try host.sleepNs(1_000_000);
         return false;
     }
     fn dispatchLinux(r: *Runtime) !void {

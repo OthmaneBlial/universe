@@ -898,8 +898,7 @@ pub const Windows = struct {
             const elapsed = (try host.nowNs()) - operation.started;
             if (ready == null and (operation.timeout == 0xffffffff or elapsed < @as(u64, operation.timeout) * 1_000_000)) {
                 const remaining = if (operation.timeout == 0xffffffff) 1_000_000 else @as(u64, operation.timeout) * 1_000_000 - elapsed;
-                const delay = host.c.struct_timespec{ .tv_sec = 0, .tv_nsec = @intCast(@min(remaining, 1_000_000)) };
-                if (host.c.nanosleep(&delay, null) != 0 and host.errno() != host.c.EINTR) return error.WindowsWaitClockFailed;
+                try host.sleepNs(@min(remaining, 1_000_000));
                 return; // Keep the guest call pending; runtime limits still poll the clock.
             }
             w.wait = null;

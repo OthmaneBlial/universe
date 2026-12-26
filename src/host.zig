@@ -68,7 +68,7 @@ fn diskStat(name: ?[:0]const u8, fd: c_int) !DiskStat {
         return .{ .unit = info.f_bsize, .blocks = info.f_blocks, .free = info.f_bfree, .available = info.f_bavail, .block_size = info.f_bsize, .fragment_size = posix.f_frsize, .files = info.f_files, .files_free = info.f_ffree, .identity = std.mem.bytesToValue(u64, std.mem.asBytes(&info.f_fsid)), .name_max = posix.f_namemax, .flags = flags };
     } else {
         const fragment: u64 = @intCast(info.f_frsize);
-        return .{ .unit = if (fragment != 0) fragment else @intCast(info.f_bsize), .blocks = info.f_blocks, .free = info.f_bfree, .available = info.f_bavail, .block_size = @intCast(info.f_bsize), .fragment_size = fragment, .files = info.f_files, .files_free = info.f_ffree, .identity = std.mem.bytesToValue(u64, std.mem.asBytes(&info.f_fsid)), .kind = @bitCast(@as(i64, info.f_type)), .name_max = @intCast(info.f_namelen), .flags = @intCast(info.f_flags) };
+        return .{ .unit = if (fragment != 0) fragment else @intCast(info.f_bsize), .blocks = info.f_blocks, .free = info.f_bfree, .available = info.f_bavail, .block_size = @intCast(info.f_bsize), .fragment_size = fragment, .files = info.f_files, .files_free = info.f_ffree, .identity = std.mem.bytesToValue(u64, std.mem.asBytes(&info.f_fsid)), .kind = @intCast(info.f_type), .name_max = @intCast(info.f_namelen), .flags = @intCast(info.f_flags) };
     }
 }
 pub fn output(fd: c_int, bytes: []const u8) !void {
@@ -95,6 +95,8 @@ pub fn errno() c_int {
         else => @compileError("UNIVERSE requires macOS or Linux"),
     };
 }
+// Node.js alone is a 124 MiB executable.
+const max_binary = 512 * 1024 * 1024;
 pub fn readFile(a: std.mem.Allocator, path: [:0]const u8) ![]u8 {
     return readBinary(a, path, false);
 }
@@ -112,7 +114,7 @@ fn readBinary(a: std.mem.Allocator, path: [:0]const u8, executable: bool) ![]u8 
     const info = try statFd(fd);
     if (!isRegular(info.mode)) return error.UnsupportedBinaryFile;
     if (executable and (info.mode & 0o111 == 0 or c.access(path.ptr, c.X_OK) != 0)) return error.BinaryAccessDenied;
-    if (info.size < 0 or info.size > 64 * 1024 * 1024) return error.BinaryTooLarge;
+    if (info.size < 0 or info.size > max_binary) return error.BinaryTooLarge;
     var data: std.ArrayList(u8) = .empty;
     errdefer data.deinit(a);
     var buf: [16384]u8 = undefined;
@@ -123,7 +125,7 @@ fn readBinary(a: std.mem.Allocator, path: [:0]const u8, executable: bool) ![]u8 
             return error.CannotReadBinary;
         }
         if (n == 0) break;
-        if (data.items.len + @as(usize, @intCast(n)) > 64 * 1024 * 1024) return error.BinaryTooLarge;
+        if (data.items.len + @as(usize, @intCast(n)) > max_binary) return error.BinaryTooLarge;
         try data.appendSlice(a, buf[0..@intCast(n)]);
     }
     return data.toOwnedSlice(a);
@@ -158,6 +160,10 @@ pub fn nowNs() !u64 {
     return @as(u64, @intCast(ts.sec)) * 1_000_000_000 + @as(u64, @intCast(ts.nsec));
 }
 
+pub fn sleepNs(delay: u64) !void {
+    const request = std.posix.timespec{ .sec = @intCast(delay / 1_000_000_000), .nsec = @intCast(delay % 1_000_000_000) };
+    if (std.posix.system.nanosleep(&request, null) != 0 and errno() != c.EINTR) return error.HostClockFailed;
+}
 pub fn clock(which: enum { realtime, monotonic }) !Timestamp {
     var ts: std.posix.timespec = undefined;
     const id = switch (which) {
@@ -202,9 +208,9 @@ pub fn setFileTimes(fd: c_int, creation: ?Timestamp, access: ?Timestamp, write: 
                 c.__errno_location().* = c.ENOTSUP;
                 break :blk -1;
             }
-            var times: [2]c.struct_timespec = undefined;
-            for (&times, [_]?Timestamp{ access, write }) |*time, value| time.* = if (value) |stamp| .{ .tv_sec = @intCast(stamp.sec), .tv_nsec = @intCast(stamp.nsec) } else .{ .tv_sec = 0, .tv_nsec = c.UTIME_OMIT };
-            break :blk c.futimens(fd, &times);
+            var times: [2]std.posix.timespec = undefined;
+            for (&times, [_]?Timestamp{ access, write }) |*time, value| time.* = if (value) |stamp| .{ .sec = @intCast(stamp.sec), .nsec = @intCast(stamp.nsec) } else .{ .sec = 0, .nsec = c.UTIME_OMIT };
+            break :blk c.futimens(fd, @ptrCast(&times));
         },
         else => @compileError("UNIVERSE requires macOS or Linux"),
     };

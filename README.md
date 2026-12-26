@@ -44,8 +44,8 @@ The tests check their output, exit status and real file bytes in both engines.
 | **GNU Hello · coreutils** — dynamic Linux x86-64 | Unchanged glibc loader and libraries; greetings, text/binary processing, sorting, counting, Base64, sleeps, SHA-256, listings and file metadata |
 | **Source-built guests** — x86-64, AArch64, RISC-V64 | CPU instructions, memory, threads, processes and selected Linux/Windows/Darwin APIs |
 
-Execution is verified on **Apple M2 / macOS ARM64**. Linux-host builds are
-cross-compiled; Linux-host execution remains unverified. Compatibility is
+Execution is verified on **Apple M2 / macOS ARM64**, with selected Linux guests also
+checked on a real **ARM64 Linux** host (kernel 6.11). x86-64 Linux host builds are cross-compiled only. Compatibility is
 experimental and varies by application. See the [exact supported profile](docs/compatibility.md).
 
 ## Quick start

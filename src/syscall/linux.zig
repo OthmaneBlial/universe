@@ -324,6 +324,9 @@ pub const Linux = struct {
     cwd: ?c_int = null,
     // Stack for the next forked child, from a vfork-style clone; zero keeps the parent's stack pointer.
     fork_stack: u64 = 0,
+    // glibc's fork asks for the child's TID to be stored in, and cleared from, the child's own memory.
+    fork_set_tid: u64 = 0,
+    fork_clear_tid: u64 = 0,
     pub fn releaseResources(l: *Linux) void {
         if (l.resources_released) return;
         l.resources_released = true;
@@ -860,7 +863,13 @@ pub const Linux = struct {
             .fork => return error.ProcessFork,
             .wait4, .waitid => return error.ProcessWait,
             .clone => {
-                if (@as(u32, @truncate(a[0])) == 17 and a[1] == 0) return error.ProcessFork;
+                const flags: u32 = @truncate(a[0]);
+                if (flags & ~@as(u32, 0x1200000) == 17 and a[1] == 0) {
+                    const child_tid = if (s.architecture == .x86_64) a[3] else a[4];
+                    l.fork_set_tid = if (flags & 0x1000000 != 0) child_tid else 0;
+                    l.fork_clear_tid = if (flags & 0x200000 != 0) child_tid else 0;
+                    return error.ProcessFork;
+                }
                 // A CLONE_VM|CLONE_VFORK child may only exec or exit, so a full copy serves it: posix_spawn passes its
                 // own stack, Go's os/exec keeps the parent's (stack 0), which the copy gives the child privately.
                 if (@as(u32, @truncate(a[0])) == 0x4100 | 17) {
@@ -1879,7 +1888,7 @@ pub const Linux = struct {
                         ts.nsec = @intCast(if (nsec == 1_073_741_823) c.UTIME_NOW else if (nsec == 1_073_741_822) c.UTIME_OMIT else nsec);
                     }
                 }
-                const times: [*c]const c.struct_timespec = if (a[2] == 0) null else @ptrCast(&guest_times[0]);
+                const times: ?*const c.struct_timespec = if (a[2] == 0) null else @ptrCast(&guest_times);
                 if (a[1] == 0) {
                     if (a[3] != 0) return negative(22);
                     const number: u32 = @truncate(a[0]);

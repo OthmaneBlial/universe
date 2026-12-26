@@ -9,6 +9,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 RUNTIME = ROOT / 'zig-out/bin/universe'
 SYSROOT = ROOT / 'artifacts/alpine-x86_64/sysroot'
 WORK = SYSROOT / 'tmp/tools-check'
+# Alpine updates Ruby within the v3.22 branch; the fetched package name records which patch release this is.
+VERSION = max(SYSROOT.parent.glob('ruby-3*.apk')).name.split('-')[1].encode()
 BASH = '''echo bash ${BASH_VERSION}
 for i in 1 2 3; do printf %s $i; done; echo
 arr=(a b c); echo ${#arr[@]} $(( 6*7 ))
@@ -47,7 +49,7 @@ for mode in modes:
         checks += 1
     run('/bin/bash', '/tmp/tools-check/check.bash', output=b'bash 5.2.37(1)-release\n123\n3 42\nglob\n')
     run('/usr/bin/perl', '/tmp/tools-check/check.pl', output=b'a=1,b=2\n3.142\nesrevinu\n')
-    run('/usr/bin/ruby', '/tmp/tools-check/check.rb', output=b'3.4.4\n[1, 2, 3]\n55\na=1,b=2\n42\n')
+    run('/usr/bin/ruby', '/tmp/tools-check/check.rb', output=VERSION + b'\n[1, 2, 3]\n55\na=1,b=2\n42\n')
     run('/usr/bin/sqlite3', '/tmp/tools-check/t.db', 'create table t(x); insert into t values (1),(2),(3); '
         'select sum(x), count(*) from t;', output=b'6|3\n')
     run('/usr/bin/sqlite3', '/tmp/tools-check/t.db', 'select group_concat(x) from t;', output=b'1,2,3\n')
